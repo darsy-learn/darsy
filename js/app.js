@@ -1441,7 +1441,7 @@
         '<label class="field"><span>Pack title</span><input name="title" required placeholder="e.g. Organic Chemistry: Mechanisms"></label>' +
         '<div class="field-row">' +
           '<label class="field"><span>Subject</span><select name="subject">' + studioSubjects('German') + '</select></label>' +
-          '<label class="field"><span>Level</span><input name="level" value="1st–3rd sec" placeholder="2nd sec · IGCSE"></label>' +
+          '<label class="field"><span>Level</span><input name="level" value="IGCSE · Edexcel" placeholder="IGCSE · AS / A-Level"></label>' +
         '</div>' +
         '<div class="field-row">' +
           '<label class="field"><span>Format</span><select name="type">' +
