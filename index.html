@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://qzrtlxzhlwnaajwbdfkj.supabase.co wss://qzrtlxzhlwnaajwbdfkj.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Darsy — exam notes &amp; lessons for Egyptian students</title>
 <meta name="description" content="Exam-ready notes and video lessons from Egyptian teachers — languages, maths, sciences and more. Packs from E£50, or everything with Darsy Plus.">
 <meta name="theme-color" content="#0C3B2A">
@@ -19,7 +21,6 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="grain" aria-hidden="true"></div>
 <div class="scroll-progress" aria-hidden="true"><i id="scroll-bar"></i></div>
 
 <!-- ============================== NAV ============================== -->
@@ -63,7 +64,7 @@
     <a href="#/library" data-nav="library">Library</a>
     <a href="#/about" data-nav="about">About</a>
     <a href="#faq" data-nav="faq">FAQ</a>
-    <a href="#" data-account id="mobile-account">Sign in</a>
+    <button type="button" class="link-btn" data-account id="mobile-account">Sign in</button>
     <a class="btn btn-primary" href="#/shop">Shop packs</a>
   </div>
 </header>
@@ -312,7 +313,6 @@
     <div class="about-card">
       <div class="about-portrait" aria-hidden="true">
         <span>D</span>
-        <i class="ring"></i>
       </div>
       <div class="about-copy">
         <span class="eyebrow">Behind the notes</span>
@@ -518,7 +518,7 @@
       <div class="side-card mint">
         <h3>Need a school licence?</h3>
         <p>Classroom sets, printing rights and department bundles — just ask.</p>
-        <a class="link-arrow" href="mailto:hello@darsy.site">hello@darsy.site
+        <a class="link-arrow" href="mailto:darsy.learn@hotmail.com">darsy.learn@hotmail.com
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </a>
       </div>
@@ -556,18 +556,18 @@
     <div class="footer-col">
       <h3>Help</h3>
       <a href="#faq">FAQ</a>
-      <a href="mailto:hello@darsy.site">Contact</a>
+      <a href="mailto:darsy.learn@hotmail.com">Contact</a>
       <a href="#/about">About</a>
-      <a href="#" data-open-studio>Studio</a>
-      <a href="#" data-teach>Teach on Darsy</a>
+      <button type="button" class="link-btn" data-open-studio>Studio</button>
+      <button type="button" class="link-btn" data-teach>Teach on Darsy</button>
     </div>
 
     <div class="footer-col">
       <h3>Legal</h3>
-      <a href="#" data-legal>Terms</a>
-      <a href="#" data-legal>Privacy</a>
-      <a href="#" data-legal>Refunds</a>
-      <a href="#" data-legal>Licence</a>
+      <button type="button" class="link-btn" data-legal>Terms</button>
+      <button type="button" class="link-btn" data-legal>Privacy</button>
+      <button type="button" class="link-btn" data-legal>Refunds</button>
+      <button type="button" class="link-btn" data-legal>Licence</button>
     </div>
   </div>
 

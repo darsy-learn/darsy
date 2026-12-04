@@ -9,7 +9,8 @@
 
   /* ------------------------------ config ------------------------------ */
   var CONFIG = {
-    promos: { DARSTUDENT: 0.10 } // 10% off
+    promos: { DARSTUDENT: 0.10 }, // 10% off
+    allowDemoCheckout: false // Set true only for local/staging demos; production grants entitlements via webhook
   };
   var DAY = 86400000;
 
@@ -72,6 +73,13 @@
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function safeHttpUrl(u) {
+    if (!u) return '';
+    try {
+      var parsed = new URL(String(u).trim(), location.href);
+      return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.href : '';
+    } catch (e) { return ''; }
   }
   function money(egp) {
     var rounded = Math.round(Number(egp) || 0);
@@ -249,7 +257,7 @@
           '<li>See every pack you publish in one Studio</li>' +
           '<li>Student prices stay E£50–100 per pack</li>' +
         '</ul>' +
-        '<a class="btn btn-primary btn-block" href="mailto:hello@darsy.site?subject=Teaching%20on%20Darsy">Apply to teach' + ICON_ARROW + '</a>' +
+        '<a class="btn btn-primary btn-block" href="mailto:darsy.learn@hotmail.com?subject=Teaching%20on%20Darsy">Apply to teach' + ICON_ARROW + '</a>' +
         '<p class="auth-fine">Already have an account? Sign in and ask the owner to promote it.</p>' +
       '</div>');
   }
@@ -277,7 +285,7 @@
   // download. When it lapses, those rows are removed again. Real payments will
   // replace this with a server-verified subscription.
   function syncPlusAccess() {
-    if (!state.cloud || !signedIn()) return Promise.resolve();
+    if (!state.cloud || !signedIn() || !CONFIG.allowDemoCheckout) return Promise.resolve();
     if (!plusActive()) {
       if (!state.hasPlusEntitlements) return Promise.resolve();
       return window.DarsyCloud.clearPlusEntitlements().then(function () {
@@ -556,8 +564,8 @@
       body.innerHTML = plusBanner() +
         '<div class="empty-state">' +
           '<div class="big">✳</div>' +
-          '<h3>' + emptyTitle + '</h3>' +
-          '<p>' + emptyCopy + '</p>' +
+          '<h3>' + esc(emptyTitle) + '</h3>' +
+          '<p>' + esc(emptyCopy) + '</p>' +
           '<div class="catalogue-empty-actions">' +
             (signedIn() ? '' : '<button class="btn btn-primary" type="button" data-account>Sign in</button>') +
             '<a class="btn ' + (signedIn() ? 'btn-primary' : 'btn-ghost') + '" href="#/shop">' + (active ? 'Visit the shop' : 'Browse the shop') + ICON_ARROW + '</a>' +
@@ -583,7 +591,7 @@
           '<div class="lbody">' +
             '<span class="mini">' + esc(p.tag) + ' · ' + esc(p.meta) + '</span>' +
             '<h3>' + esc(p.title) + '</h3>' +
-            '<div class="lmeta">' + meta + '</div>' +
+            '<div class="lmeta">' + esc(meta) + '</div>' +
           '</div>' +
           '<div class="lacts">' + acts + '</div>' +
         '</article>';
@@ -992,7 +1000,7 @@
     } else {
       state.promo = '';
       store.set('promo', '');
-      state.promoError = 'That code is not valid. Try DARSTUDENT.';
+      state.promoError = 'That promo code is not valid.';
       refreshCart();
       var input = $('#promo-input');
       if (input) input.focus();
@@ -1004,6 +1012,10 @@
     var plan = planId ? plusPlan(planId) : null;
     if (planId && !plan) return;
     if (planId && !state.products.length) { toast('Plus opens when the first pack is published'); return; }
+    if (state.cloud && !CONFIG.allowDemoCheckout) {
+      toast('Online payments are being connected — checkout opens at launch');
+      return;
+    }
     if (state.cloud && !signedIn()) {
       openAuth('signin', 'Sign in first — your purchase is saved to your account and your library.');
       return;
@@ -1461,6 +1473,9 @@
       if (price > 0 && (price < 50 || price > 100)) toast('Heads up: single packs usually work best at E£50–100');
       if (file && file.size > 40 * 1024 * 1024) { toast('That file is over 40 MB — compress it first'); return; }
 
+      var rawVideoUrl = String(data.get('videoUrl') || '').trim();
+      var safeVideoUrl = rawVideoUrl ? safeHttpUrl(rawVideoUrl) : '';
+      if (rawVideoUrl && !safeVideoUrl) { toast('Video URL must start with https:// or http://'); form.querySelector('[name=videoUrl]').focus(); return; }
       var includes = String(data.get('includes') || '').split('\n')
         .map(function (s) { return s.trim(); }).filter(Boolean);
       var glyph = String(data.get('glyph') || '').trim() || title.charAt(0).toUpperCase();
@@ -1480,7 +1495,7 @@
         gradient: String(data.get('gradient') || 'g-forest'),
         blurb: String(data.get('blurb') || '').trim() || 'A new Darsy pack.',
         includes: includes.length ? includes : ['Contents being added'],
-        video_url: String(data.get('videoUrl') || '').trim() || null,
+        video_url: safeVideoUrl || null,
         published: false,
         featured: false
       };
@@ -1549,9 +1564,9 @@
   function openLegal(which) {
     var bodies = {
       'Terms': 'These terms cover purchases of digital notes and video lessons from Darsy. Each pack is licensed to one student for personal study. Redistribution, resale, sharing download links or uploading to shared drives is not permitted. Prices are in Egyptian pounds (EGP). Darsy Plus is a recurring plan for one student and renews until cancelled.',
-      'Privacy': 'We collect the name and email address you give at checkout so we can deliver your files, stamp them with your licence and support you. Payment details are handled by our payment processor and never touch our servers. You can ask us to delete your data at any time by emailing hello@darsy.site.',
+      'Privacy': 'We collect the name and email address you give at checkout so we can deliver your files, stamp them with your licence and support you. Payment details are handled by our payment processor and never touch our servers. You can ask us to delete your data at any time by emailing darsy.learn@hotmail.com.',
       'Refunds': 'If a pack is not what you expected, email us within 14 days of purchase and we will refund it. Because files are delivered instantly and stamped with your name, refunds after download are at our discretion.',
-      'Licence': 'Personal licence: one buyer, unlimited personal devices, printing for your own study. PDFs are watermarked with the buyer’s name and links are personal. Classroom and school use requires a separate licence — contact hello@darsy.site.'
+      'Licence': 'Personal licence: one buyer, unlimited personal devices, printing for your own study. PDFs are watermarked with the buyer’s name and links are personal. Classroom and school use requires a separate licence — contact darsy.learn@hotmail.com.'
     };
     var text = bodies[which] || bodies['Terms'];
     openModal('' +
@@ -1559,7 +1574,7 @@
         '<span class="eyebrow">Legal</span>' +
         '<h2 style="font-size:26px;margin:8px 0 14px">' + esc(which) + '</h2>' +
         '<p style="font-size:13.5px;line-height:1.75;color:var(--muted)">' + esc(text) + '</p>' +
-        '<p style="font-size:10.5px;color:var(--muted);margin-top:18px">Last updated December 2026 · This is a template, not legal advice.</p>' +
+        '<p style="font-size:10.5px;color:var(--muted);margin-top:18px">Last updated December 2026 · Questions? Email darsy.learn@hotmail.com.</p>' +
       '</div>');
   }
 
@@ -1603,7 +1618,7 @@
         '<div class="quiz-result">' +
           '<div class="quiz-sub">Your score</div>' +
           '<div class="score">' + quiz.score + '<span> / 5</span></div>' +
-          '<p>' + msg + '</p>' +
+          '<p>' + esc(msg) + '</p>' +
           '<div class="actions">' +
             '<button class="btn btn-primary btn-block" type="button" data-quiz-restart>Play again</button>' +
             '<a class="btn btn-ghost btn-block" href="#/shop">See the German pack' + ICON_ARROW + '</a>' +
@@ -2010,7 +2025,9 @@
               toast(err && err.message ? err.message : 'Could not prepare the download');
             });
           } else if (dp.videoUrl || dp.fileUrl) {
-            window.open(dp.videoUrl || dp.fileUrl, '_blank', 'noopener');
+            var safeUrl = safeHttpUrl(dp.videoUrl || dp.fileUrl);
+            if (!safeUrl) { toast('Invalid pack URL'); return; }
+            window.open(safeUrl, '_blank', 'noopener,noreferrer');
             toast('Opening your pack');
           } else {
             downloadPdf(dp);
@@ -2024,7 +2041,8 @@
         var pid = play.getAttribute('data-play');
         if (!hasAccess(pid)) { toast('Get this pack first — or start Plus'); return; }
         var pp = byId(pid);
-        if (pp && pp.videoUrl) window.open(pp.videoUrl, '_blank', 'noopener');
+        var safePlayUrl = pp && pp.videoUrl ? safeHttpUrl(pp.videoUrl) : '';
+        if (safePlayUrl) window.open(safePlayUrl, '_blank', 'noopener,noreferrer');
         else openPlayer(pid);
         return;
       }
