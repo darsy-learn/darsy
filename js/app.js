@@ -257,9 +257,79 @@
           '<li>See every pack you publish in one Studio</li>' +
           '<li>Student prices stay E£50–100 per pack</li>' +
         '</ul>' +
-        '<a class="btn btn-primary btn-block" href="mailto:darsy.learn@hotmail.com?subject=Teaching%20on%20Darsy">Apply to teach' + ICON_ARROW + '</a>' +
+        '<button class="btn btn-primary btn-block" type="button" data-contact="Apply to teach">Apply to teach' + ICON_ARROW + '</button>' +
         '<p class="auth-fine">Already have an account? Sign in and ask the owner to promote it.</p>' +
       '</div>');
+  }
+
+  function openContact(topic) {
+    var topics = ['General', 'Apply to teach', 'School licence', 'Order or refund'];
+    var selected = topics.indexOf(topic) !== -1 ? topic : 'General';
+    var preName = (state.profile && state.profile.full_name) || (state.buyer && state.buyer.name) || '';
+    var preEmail = (state.profile && state.profile.email) || (state.user && state.user.email) || (state.buyer && state.buyer.email) || '';
+
+    openModal('' +
+      '<div class="modal-body auth-modal">' +
+        '<span class="eyebrow">Contact Darsy</span>' +
+        '<h2>Send us a message</h2>' +
+        '<p class="auth-sub">Questions, teacher applications or school licences — we reply to every message at <b>darsy.learn@hotmail.com</b>.</p>' +
+        '<form id="contact-form" novalidate>' +
+          '<label class="field"><span>Topic</span><select name="topic">' +
+            topics.map(function (t) {
+              return '<option value="' + esc(t) + '"' + (t === selected ? ' selected' : '') + '>' + esc(t) + '</option>';
+            }).join('') +
+          '</select></label>' +
+          '<label class="field"><span>Your name</span><input type="text" name="name" required autocomplete="name" placeholder="Mariam Hassan" value="' + esc(preName) + '"></label>' +
+          '<label class="field"><span>Your email</span><input type="email" name="email" required autocomplete="email" placeholder="you@example.com" value="' + esc(preEmail) + '"></label>' +
+          '<label class="field"><span>Message</span><textarea name="message" rows="4" required placeholder="Tell us what subject you teach, or how we can help…"></textarea></label>' +
+          '<div class="auth-error" id="contact-error" role="alert"></div>' +
+          '<button class="btn btn-primary btn-block" type="submit">Send message' + ICON_ARROW + '</button>' +
+        '</form>' +
+        '<p class="auth-fine">Prefer your own email app? Write to <a href="mailto:darsy.learn@hotmail.com" style="text-decoration:underline">darsy.learn@hotmail.com</a>.</p>' +
+      '</div>');
+
+    var form = $('#contact-form');
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      var submit = form.querySelector('button[type=submit]');
+      var errEl = $('#contact-error');
+      var payload = {
+        name: form.querySelector('[name=name]').value.trim(),
+        email: form.querySelector('[name=email]').value.trim(),
+        topic: form.querySelector('[name=topic]').value,
+        message: form.querySelector('[name=message]').value.trim(),
+        _subject: '[Darsy] ' + form.querySelector('[name=topic]').value
+      };
+      errEl.textContent = '';
+      submit.disabled = true;
+      submit.textContent = 'Sending…';
+
+      fetch('https://formsubmit.co/ajax/darsy.learn@hotmail.com', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function (res) {
+        if (!res.ok) throw new Error('Could not send right now');
+        return res.json();
+      }).then(function () {
+        openModal('' +
+          '<div class="modal-body">' +
+            '<div class="success">' +
+              '<div class="tick">' + ICON_CHECK + '</div>' +
+              '<h2>Message sent.</h2>' +
+              '<p>Thanks, <b>' + esc(payload.name) + '</b>. We received your <b>' + esc(payload.topic) + '</b> message and will reply to <b>' + esc(payload.email) + '</b>.</p>' +
+              '<div class="actions"><button class="btn btn-primary btn-block" type="button" data-close>Done</button></div>' +
+            '</div>' +
+          '</div>');
+        toast('Message sent');
+      }).catch(function (err) {
+        errEl.textContent = (err && err.message ? err.message : 'Could not send') + ' — please email darsy.learn@hotmail.com directly.';
+        submit.disabled = false;
+        submit.textContent = 'Send message';
+      });
+    });
   }
 
   function loadEntitlements() {
@@ -2096,6 +2166,13 @@
       if (t.closest('[data-teach]')) {
         e.preventDefault();
         openTeachInfo();
+        return;
+      }
+
+      var contactBtn = t.closest('[data-contact]');
+      if (contactBtn) {
+        e.preventDefault();
+        openContact(contactBtn.getAttribute('data-contact'));
         return;
       }
 

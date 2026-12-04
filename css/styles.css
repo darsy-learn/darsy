@@ -140,7 +140,8 @@ h2 em, h1 em {
 .link-arrow {
   display: inline-flex; align-items: center; gap: 7px;
   font-size: 13px; font-weight: 800; letter-spacing: .01em;
-  color: var(--ink); padding-bottom: 3px;
+  color: var(--ink); padding: 0 0 3px;
+  background: transparent; border: 0;
   border-bottom: 1px solid var(--line-strong);
   transition: gap .2s, border-color .2s, color .2s;
   white-space: nowrap;
@@ -1361,13 +1362,6 @@ details[open] .plus::after { transform: rotate(90deg); opacity: 0; }
    ========================================================================== */
 
 /* hero extras ------------------------------------------------------------- */
-.hero-ar {
-  margin-top: 14px;
-  font-size: 14px; font-weight: 600; color: var(--muted);
-  letter-spacing: .01em;
-  text-align: left;
-  width: fit-content;
-}
 .hero-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 26px; }
 .hero-chips span {
   padding: 7px 12px; border-radius: 999px;
