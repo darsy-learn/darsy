@@ -1,2 +1,322 @@
-# darsy
-A learning platform for students.
+# Darsy
+
+A multi-subject storefront for selling exam notes and video lessons to Egyptian students. Static HTML/CSS/JS front end, with **Supabase Auth, Postgres, Row Level Security and private file storage** already wired up. Prices are in **EGP**.
+
+Open `index.html` in a browser and the local demo runs. For the full account/teacher flow, use the local server:
+
+```powershell
+cd darsy
+python -m http.server 4321
+```
+
+Then visit `http://localhost:4321`.
+
+---
+
+## What's in the box
+
+| Page | What it does |
+| --- | --- |
+| **Home** | Subject-neutral hero, featured packs, German der/die/das warm-up quiz (clearly labelled as the German sample), sample page, FAQ, Plus teaser |
+| **Shop** | Subject filters + format filters + live search (`/` focuses it), Plus strip, empty state until real packs are published |
+| **Product modal** | Contents, sample page, how-it-works, add to cart or buy now, Plus-included state |
+| **Darsy Plus** | Monthly and term plans, active/cancelled status, cancellation, access-aware library |
+| **Cart drawer** | Multi-item cart, promo code `DARSTUDENT` (10% off) |
+| **Checkout** | Demo checkout that activates Plus or grants a pack; requires an account when Supabase is configured |
+| **Library** | Purchases synced to the signed-in account; every pack while Plus is active; signed downloads and video player |
+| **Account** | Email/password sign-up, sign-in, role badge, sign-out |
+| **Studio** | Authenticated teacher/admin dashboard: create packs, upload PDFs to private storage, list/delete own packs |
+| **People & roles** | Admin-only panel: promote students to Teacher, or make another admin, via an RPC |
+| **PDF download** | Cloud files use short-lived signed URLs; local/demo packs generate a real sample PDF stamped with the buyer's name |
+| **Video player** | Demo player with chapters and fake progress |
+| **Dark mode** | Persisted per browser |
+| **Motion** | Scroll progress bar, reveal-on-scroll, count-up stats, focus-trapped modals |
+
+### The catalogue starts empty on purpose
+
+`window.SEED_PRODUCTS = []` in `js/data.js`. Nothing is invented in the live shop. The live catalogue is the `public.products` table in Supabase.
+
+`window.DEMO_PRODUCTS` is an **owner-only layout preview**. It is never shown to students or signed-out visitors. An admin opens Studio → **Preview demo packs** to see how cards look; the shop labels them as previews.
+
+While the catalogue is empty, **Plus cannot be started** — the Plus page shows a pre-launch note instead of taking money for an empty plan.
+
+---
+
+## Supabase
+
+The project is already created and configured:
+
+| Item | Value |
+| --- | --- |
+| Project | **Darsy** (`qzrtlxzhlwnaajwbdfkj`, eu-west-1, free tier) |
+| API URL | `https://qzrtlxzhlwnaajwbdfkj.supabase.co` |
+| Public key | publishable key in `js/supabase.js` |
+| Auth | email + password, **Confirm email currently OFF** for launch testing |
+| Tables | `profiles`, `products`, `entitlements` |
+| Storage | private bucket **`packs`** |
+
+`js/supabase.js` holds only the publishable key — it is browser-safe. **Never put a secret/service-role key in this folder.**
+
+### First account becomes the owner
+
+A trigger (`handle_new_user`) creates a `profiles` row for every sign-up. The first profile gets `admin`; everyone else starts as `student`.
+
+> The database was cleaned after end-to-end testing, so the **next real sign-up becomes the owner/admin**. Sign up with the account you want to own the shop *before* sharing the site.
+
+### Roles
+
+- **student** — can buy, own packs, download, and use Plus.
+- **teacher** — everything a student can do, plus the Studio: publish packs and upload files.
+- **admin** — everything, plus the People panel and the ability to delete any pack.
+
+An admin promotes a teacher from **Account → Manage people & roles** (or footer → Studio → People & roles), or by calling:
+
+```sql
+select public.set_user_role('<user-uuid>', 'teacher');
+```
+
+Only admins can call `set_user_role`.
+
+### Re-enable email confirmation before public launch
+
+Supabase Dashboard → Authentication → Providers → Email → turn **Confirm email** back on. The sign-up UI already handles the “check your email, then sign in” state.
+
+### Storage convention
+
+Uploads go to:
+
+```
+packs/<product_id>/<timestamp>-<filename>
+```
+
+Policies allow:
+
+- **upload / update / delete** only when the first folder is a product owned by the signed-in teacher (admins may manage any product);
+- **read / signed URL** only when the signed-in user has an entitlement, owns the product, or is an admin.
+
+Downloads call `createSignedUrl(path, 120)` — links last two minutes and are tied to the account that requested them.
+
+Plus is still a local/demo subscription, so while it is active the app creates `entitlements` rows with `source = 'plus'` for signed-in subscribers. That lets private-storage policies authorise their downloads. When the local subscription lapses, the app deletes those `source = 'plus'` rows again (a delete policy allows users to remove only their own Plus rows). A real paid Plus must replace this with a server-verified subscription before launch.
+
+---
+
+## Try the demo
+
+1. Open the site and click the account icon → **Create account**. The first account becomes **owner/admin**.
+2. Footer → **Studio**. Publish a pack, attach a PDF (or ZIP), tick **Published**.
+3. Sign out. Create a second account (student). It appears in **Studio → People & roles** for the admin; promote it to **Teacher**.
+4. Sign in as the teacher. The Studio now lets that account publish and delete its own packs. It cannot see the People panel or other teachers' drafts.
+5. Sign in as a student. Open a pack → **Buy now** → use any fake card (`4242 4242 4242 4242`, any future expiry, any CVC). The demo checkout grants an entitlement row and the pack appears in **Library**.
+6. Download it: the app requests a signed storage URL, and the file opens. A different student account gets “Object not found” for the same file.
+7. Try the quiz on the home page; your best score is saved per browser.
+
+The local-only path still works without Supabase: cart, Plus, sample PDFs and browser library. Accounts and cloud packs need the Supabase scripts to load.
+
+---
+
+## Files
+
+```
+darsy/
+├─ index.html        all pages in one file (hash router)
+├─ css/styles.css    design system + every component
+└─ js/
+   ├─ supabase.js    public project URL + publishable key
+   ├─ cloud.js       auth, profiles, products, storage, entitlements
+   ├─ data.js        empty live seed + owner-only demo preview + Plus plans
+   └─ app.js         router, accounts, cart/checkout, Plus, library, Studio
+```
+
+---
+
+## Publishing a pack
+
+### As a teacher or admin
+
+Footer → **Studio** (or Account → **Open the Studio**). Fill one form:
+
+- title, subject, level
+- format: PDF notes / video lesson / bundle
+- price in EGP (keep single packs at E£50–100)
+- pages or duration
+- short description
+- what's inside, one line per item
+- cover style and cover letters
+- optional PDF/ZIP file and video URL
+- published / featured
+
+Press **Publish pack**. The product row is written to Supabase, the file is uploaded to the private `packs` bucket, then the row is marked published. It appears in the shop immediately.
+
+Teachers can only see and delete their own packs. Admins see every pack.
+
+### Product shape
+
+```js
+{
+  owner_id: '<teacher uuid>',
+  title: 'Organic Chemistry: Mechanisms',
+  subject: 'Chemistry',              // German | English | Maths | Physics | ...
+  level: '3rd sec · A-Level',
+  type: 'notes',                     // 'notes' | 'video' | 'bundle'
+  price_egp: 75,
+  old_price_egp: null,
+  meta: '28 pages',
+  glyph: 'C₆',
+  gradient: 'g-forest',              // g-forest | g-sand | g-rose | g-sky | g-plum | g-ink
+  blurb: 'One sentence that sells it.',
+  includes: ['28 printable pages', 'Mechanism diagrams', 'Answer key'],
+  file_path: '<product id>/<file>.pdf',
+  video_url: null,
+  published: true,
+  featured: true
+}
+```
+
+---
+
+## Pricing model
+
+| Product | Price | Access |
+| --- | --- | --- |
+| Single pack | **E£50–100** | Bought once, kept forever, including updates |
+| Darsy Plus Monthly | **E£99 / 30 days** | Every pack while active; new packs included |
+| Darsy Plus Term | **E£249 / 120 days** | Same, paid once; saves E£147 vs monthly |
+
+Plus and one-off purchases coexist:
+
+- A bought pack stays yours after Plus ends.
+- Cancelling Plus cancels renewal, not the remaining days.
+- Plus access is tied to one student; school/classroom use needs a separate licence.
+
+Change plans in `window.PLUS_PLANS` at the bottom of `js/data.js`. Change the promo code in `CONFIG.promos` at the top of `js/app.js`.
+
+---
+
+## Sharing and file protection
+
+One purchase must not become a file passed around a class.
+
+What is implemented now:
+
+- Files live in a **private** bucket, never in this folder.
+- Every download is a **2-minute signed URL** requested by the signed-in student.
+- Storage policies check entitlement (or owner/admin), so a URL cannot be minted by someone who did not buy.
+- Entitlements are readable only by their owner.
+- Plus subscribers get account-bound `plus` entitlement rows while the demo subscription is active; those rows are removed at expiry.
+- Checkout asks for the name that goes on locally generated PDFs.
+- The licence says one student, no forwarding, no resale.
+- The FAQ and legal modals say plainly that sharing links/files is outside the licence.
+
+Still needed for stronger protection:
+
+1. Stamp the buyer's name/email on cloud PDFs **server-side** (a Supabase Edge Function or worker), not only on generated samples.
+2. Optional per-user watermark ID, download limits, and a concurrent-session limit for Plus.
+3. Video: signed HLS playback, not a public MP4.
+4. A server-side order/webhook flow so entitlement grants cannot be forged from the browser.
+
+**A watermark is a deterrent, not security.** Signed links + RLS make bulk forwarding inconvenient and traceable; they do not make a downloaded file unshareable.
+
+---
+
+## Performance pass
+
+The site had a full-viewport compositing cost on every scroll frame. These were changed:
+
+- removed the fixed grain overlay with `mix-blend-mode: multiply`;
+- removed `backdrop-filter` from the sticky nav (now near-opaque, no blur);
+- removed the `filter: blur(10px)` from the hero glow (the radial gradient already fades);
+- stopped the infinite floating-chip animation;
+- paused the subject marquee when it is off screen;
+- throttled the scroll-progress write to one `requestAnimationFrame` and switched it from `width` to `transform: scaleX()`.
+
+Measured with a 90-step scroll trace in the local preview: no long tasks were raised by scrolling, and the scroll/timer work stayed under about 1 ms per frame. The expensive full-viewport blend and blur layers are gone. Keep this in mind when adding blur, blend modes or fixed full-screen layers.
+
+---
+
+## Going live (the short version)
+
+### 1. Domain
+
+`darsy.site` was available when checked (Dec 2026, ≈ $3.28/yr ≈ 178 EGP). Re-check before buying — availability changes. Buy at Cloudflare Registrar, Namecheap or Porkbun. `darsy.shop` was also free; `darsy.com/.co/.app/.io` were taken.
+
+### 2. Hosting — free
+
+Drag the `darsy/` folder onto:
+
+- **Cloudflare Pages** — free, fast, custom domain
+- **Netlify** — drag & drop, free HTTPS
+- **Vercel** — free hobby tier
+- **GitHub Pages** — free static hosting
+
+All serve this folder with no build configuration. Add the deployed origin to Supabase Auth → URL Configuration (Site URL + redirect URLs) before launch.
+
+### 3. Payments — Paymob first for Egypt
+
+Students expect Visa, Mastercard, **Meeza**, **InstaPay** and sometimes Vodafone Cash. **Paymob** is the practical primary choice for an Egyptian business; **Fawry** is a useful fallback. Stripe can work for some entities but is not the default assumption for local Meeza/InstaPay acceptance.
+
+Integration shape:
+
+1. Create a Paymob/Fawry merchant account and complete KYC.
+2. Create products/prices for each pack and both Plus plans.
+3. Create an order on your server, redirect to the provider's hosted checkout.
+4. Verify the webhook signature server-side.
+5. On success, write the order + entitlement, then email the receipt and library link.
+6. For Plus, store `plan`, `started_at`, `expires_at`, `cancelled_at` and renew via the provider's recurring API or a scheduled job.
+
+Replace the demo submit handler in `completeOrder()` / `openCheckout()` with the hosted-checkout redirect. **Never put secret keys in this folder.** Only publishable/public keys belong in front-end code.
+
+> The demo checkout never charges a card. Its “Pay” button only writes an entitlement row and local state.
+
+### 4. Video — pick one
+
+| Service | Free / cheap | Notes |
+| --- | --- | --- |
+| **Cloudflare Stream** | $5 per 1,000 min stored | Simple, signed playback |
+| **Bunny Stream** | ~$1 per 1,000 GB delivered | Cheapest at scale |
+| **Mux** | pay-as-you-go | Best analytics and player |
+| **YouTube unlisted** | free | Zero protection — avoid for paid content |
+
+The player in `js/app.js` is a placeholder; swap the `player-screen` block for the provider's embed or HLS `<video>` with a signed URL.
+
+---
+
+## Before you take money — checklist
+
+- [ ] Re-enable **Confirm email** in Supabase Auth
+- [ ] Sign up the owner account **first** (it becomes admin), then lock down sign-ups if needed
+- [ ] Add the production domain to Supabase Auth URL configuration
+- [ ] Real PDFs uploaded to the private `packs` bucket (not in this folder)
+- [ ] Public catalogue contains only real, finished packs
+- [ ] Promote the real teacher accounts from **People & roles**
+- [ ] Paymob/Fawry live keys and webhook tested with a real card and Meeza card
+- [ ] Server-side entitlement grant from a verified webhook
+- [ ] PDF watermark generated server-side from the signed-in buyer
+- [ ] Plus renewal, cancellation, expiry and failed-payment states tested
+- [ ] Terms, Privacy, Refunds and Licence reviewed (footer links are templates)
+- [ ] `hello@darsy.site` mailbox created
+- [ ] Test on a phone: sign up → buy → download → watch → cancel Plus
+
+---
+
+## Costs at a glance (Dec 2026, 1 USD ≈ 54.2 EGP)
+
+| Item | Monthly |
+| --- | --- |
+| Domain `darsy.site` | ~15 EGP (billed yearly) |
+| Hosting (Cloudflare Pages/Netlify) | free |
+| Supabase | free → 1,355 EGP on Pro |
+| Paymob/Fawry | per-transaction fee; confirm current rate |
+| Video (Cloudflare Stream) | from ~270 EGP for a small library |
+
+Start on free tiers: **≈ 178 EGP for the first year**, plus payment fees.
+
+---
+
+## Notes for future work
+
+- Real payment webhooks should replace the demo entitlement grant.
+- Replace the client-side Plus entitlement rows with a server-verified subscription and scheduled expiry.
+- Server-side watermarking for cloud PDFs is the next anti-sharing step.
+- Keep single-pack prices at E£50–100; the Studio warns outside that range.
+- The German dictation pack still needs the real worksheet word list before it can ship.
+- The local `products-v3` / `owned` / `plus` browser keys remain as a graceful fallback; cloud data is the source of truth when signed in.
