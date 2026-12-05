@@ -123,36 +123,73 @@ window.DEMO_PRODUCTS = [
   }
 ];
 
+/* One credit = one single pack. A bundle costs two credits. */
+window.PLUS_RULES = {
+  bundleCredits: 2,
+  rolloverMonths: 1,
+  maxRolloverMultiplier: 2,
+  graceDays: 3
+};
+
 window.PLUS_PLANS = [
   {
-    id: 'monthly',
-    name: 'Monthly',
-    tagline: 'Try it for a month',
+    id: 'plus',
+    name: 'Darsy Plus',
+    tagline: 'One pack a month, any subject',
     price: 99,
     period: 'month',
     days: 30,
-    note: 'Cancel anytime. Any packs you bought separately stay yours.',
+    credits: 1,
+    discount: 10,
+    videos: false,
+    note: 'For the one subject you are fixing this month. Unused credits roll over once.',
     includes: [
-      'Every pack included',
-      'Every new pack, free',
-      'One student · all devices',
-      'Cancel in two clicks'
+      '1 pack credit every month',
+      'Use it on any PDF pack',
+      '10% off any extra packs',
+      'Member-only samples',
+      'New-pack announcements'
     ]
   },
   {
-    id: 'term',
-    name: 'Term pass',
-    tagline: 'One payment, whole term',
-    price: 249,
-    period: '4 months',
-    days: 120,
-    note: 'Four months of everything — one payment, no monthly renewals.',
-    badge: 'Save E£147',
+    id: 'master',
+    name: 'Darsy Master',
+    tagline: 'Three credits for a heavy term',
+    price: 199,
+    period: 'month',
+    days: 30,
+    credits: 3,
+    discount: 20,
+    videos: true,
+    badge: 'Most popular',
+    note: 'Enough for three packs a month, or one bundle plus a single pack.',
     includes: [
-      'Everything in Monthly',
-      'Four months, paid once',
-      'New packs included',
-      'Best value per month'
+      '3 pack credits every month',
+      'PDFs, bundles and video lessons',
+      'A bundle costs 2 credits',
+      '20% off any extra packs',
+      'Early access to new packs'
+    ]
+  },
+  {
+    id: 'ultimate',
+    name: 'Darsy Ultimate',
+    tagline: 'The whole shelf, faster',
+    price: 349,
+    period: 'month',
+    days: 30,
+    credits: 5,
+    discount: 30,
+    videos: true,
+    priority: true,
+    topicRequests: 1,
+    note: 'Five credits a month, plus priority help and a topic request.',
+    includes: [
+      '5 pack credits every month',
+      'PDFs, bundles and video lessons',
+      '30% off any extra packs',
+      'Early access + priority support',
+      '1 topic request every month'
     ]
   }
 ];

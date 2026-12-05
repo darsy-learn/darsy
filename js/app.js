@@ -122,7 +122,7 @@
     }
     return wanted ? null : (plans[0] || null);
   }
-  function hasAccess(id) { return isOwned(id) || plusActive(); }
+  function hasAccess(id) { return isOwned(id); }
   function fmtDate(ts) {
     try {
       return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -130,6 +130,24 @@
   }
   function plusDaysLeft() {
     return Math.max(0, Math.ceil((state.plus.expires - Date.now()) / DAY));
+  }
+  function planDiscountRate() {
+    var p = plusActive() ? plusPlan() : null;
+    return p && p.discount ? p.discount / 100 : 0;
+  }
+  function memberPrice(price) {
+    var rate = planDiscountRate();
+    return Math.max(0, Math.round((Number(price) || 0) * (1 - rate)));
+  }
+  function planCredits() {
+    if (!plusActive()) return 0;
+    if (state.plus && typeof state.plus.credits === 'number') return Math.max(0, state.plus.credits);
+    var p = plusPlan();
+    return p ? (p.credits || 0) : 0;
+  }
+  function packCreditCost(p) {
+    var rules = window.PLUS_RULES || {};
+    return p && p.type === 'bundle' ? (rules.bundleCredits || 2) : 1;
   }
 
   var toastTimer;
@@ -350,38 +368,21 @@
     }).catch(function () { state.cloudOwned = []; state.cloudPurchased = []; state.hasPlusEntitlements = false; });
   }
 
-  // Plus is still a local/demo subscription. When it is active for a signed-in
-  // user we create `plus` entitlement rows so private storage can authorise the
-  // download. When it lapses, those rows are removed again. Real payments will
-  // replace this with a server-verified subscription.
+  // The old demo Plus granted every pack. Plans now grant specific packs through
+  // credits, so old blanket `plus` rows are removed and never recreated.
   function syncPlusAccess() {
-    if (!state.cloud || !signedIn() || !CONFIG.allowDemoCheckout) return Promise.resolve();
-    if (!plusActive()) {
-      if (!state.hasPlusEntitlements) return Promise.resolve();
-      return window.DarsyCloud.clearPlusEntitlements().then(function () {
-        state.hasPlusEntitlements = false;
-        return window.DarsyCloud.listEntitlements();
-      }).then(function (rows) {
-        rows = rows || [];
-        state.cloudOwned = rows.map(function (r) { return r.product_id; });
-        state.cloudPurchased = rows.filter(function (r) { return r.source !== 'plus'; })
-          .map(function (r) { return r.product_id; });
-        state.hasPlusEntitlements = rows.some(function (r) { return r.source === 'plus'; });
-        refreshAll();
-      }).catch(function () {});
-    }
-    if (isAdmin()) return Promise.resolve();
-    var missing = state.products.filter(function (p) {
-      return p.cloud && p.ownerId !== (state.user && state.user.id) &&
-        state.cloudOwned.indexOf(p.id) === -1;
-    });
-    if (!missing.length) return Promise.resolve();
-    return Promise.all(missing.map(function (p) {
-      return window.DarsyCloud.grantEntitlement(p.id, 'plus').then(function () {
-        if (state.cloudOwned.indexOf(p.id) === -1) state.cloudOwned.push(p.id);
-        state.hasPlusEntitlements = true;
-      }).catch(function () {});
-    })).then(function () { refreshAll(); });
+    if (!state.cloud || !signedIn()) return Promise.resolve();
+    if (!state.hasPlusEntitlements) return Promise.resolve();
+    return window.DarsyCloud.clearPlusEntitlements().then(function () {
+      return window.DarsyCloud.listEntitlements();
+    }).then(function (rows) {
+      rows = rows || [];
+      state.cloudOwned = rows.map(function (r) { return r.product_id; });
+      state.cloudPurchased = rows.filter(function (r) { return r.source !== 'plus'; })
+        .map(function (r) { return r.product_id; });
+      state.hasPlusEntitlements = false;
+      refreshAll();
+    }).catch(function () {});
   }
 
   function applySession(session) {
@@ -462,7 +463,10 @@
     var owned = isOwned(p.id);
     var access = hasAccess(p.id);
     var added = inCart(p.id);
-    var included = plusActive() && !owned;
+    var member = plusActive() && !owned;
+    var rate = planDiscountRate();
+    var memberCut = member && rate ? Math.round(p.price * rate) : 0;
+    var credits = packCreditCost(p);
     var action = p.type === 'video'
       ? '<button class="icon-add added" type="button" data-play="' + esc(p.id) + '" aria-label="Watch ' + esc(p.title) + '">' + ICON_PLAY + '</button>'
       : '<button class="icon-add added" type="button" data-download="' + esc(p.id) + '" aria-label="Download ' + esc(p.title) + '">' + ICON_DOWN + '</button>';
@@ -477,21 +481,24 @@
           '<div class="pcard-kicker"><span>' + esc(p.tag) + '</span>' +
             (owned
               ? '<span class="pcard-level" style="color:var(--emerald)">✓ Owned</span>'
-              : included
-                ? '<span class="pcard-level">✦ In Plus</span>'
+              : member && rate
+                ? '<span class="pcard-level">✦ ' + Math.round(rate * 100) + '% member price</span>'
                 : '<span class="pcard-level">' + esc(p.level) + '</span>') +
           '</div>' +
           '<h3>' + esc(p.title) + '</h3>' +
           '<p>' + esc(p.blurb) + '</p>' +
           '<div class="pcard-foot">' +
-            '<span class="price' + (included ? ' price-inc' : '') + '">' +
-              (owned ? 'Owned' : included ? 'Included' : money(p.price) + (p.oldPrice ? '<s>' + money(p.oldPrice) + '</s>' : '')) +
+            '<span class="price">' +
+              (owned ? 'Owned'
+                : member && memberCut
+                  ? money(p.price - memberCut) + '<s>' + money(p.price) + '</s>'
+                  : money(p.price) + (p.oldPrice ? '<s>' + money(p.oldPrice) + '</s>' : '')) +
             '</span>' +
             '<div class="pcard-actions">' +
               (access ? action
                 : '<button class="icon-add' + (added ? ' added' : '') + '" type="button" data-add="' + esc(p.id) + '" aria-label="Add ' + esc(p.title) + ' to cart">' +
                     (added ? ICON_CHECK : ICON_PLUS) + '</button>') +
-              '<button class="pill-btn" type="button" data-open="' + esc(p.id) + '">View' + ICON_ARROW + '</button>' +
+              '<button class="pill-btn" type="button" data-open="' + esc(p.id) + '">' + (member ? 'Claim · ' + credits : 'View') + ICON_ARROW + '</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -512,7 +519,7 @@
             '<p>Notes and lessons across the subjects Egyptian students actually sit. Join the list and we’ll send the first one — plus a launch code.</p>' +
             '<div class="catalogue-empty-actions">' +
               '<button class="btn btn-primary" type="button" data-newsletter>Get notified</button>' +
-              '<a class="btn btn-ghost" href="#/plus">See Darsy Plus</a>' +
+              '<a class="btn btn-ghost" href="#/plus">See plans</a>' +
             '</div>' +
           '</div>');
     observeReveals();
@@ -553,7 +560,7 @@
         '<p>No placeholder products — when a pack is ready, it appears here. Join the list and you’ll get it first.</p>' +
         '<div class="catalogue-empty-actions">' +
           '<button class="btn btn-primary" type="button" data-newsletter>Get notified</button>' +
-          '<a class="btn btn-ghost" href="#/plus">See Darsy Plus</a>' +
+          '<a class="btn btn-ghost" href="#/plus">See plans</a>' +
         '</div>' +
       '</div>';
     } else {
@@ -590,18 +597,22 @@
     if (!plusActive()) return '';
     var plan = plusPlan();
     var cancelled = !!state.plus.cancelled;
+    var credits = planCredits();
+    var rate = planDiscountRate();
     return '' +
       '<div class="library-plus">' +
         '<div>' +
-          '<span class="eyebrow">Darsy Plus · ' + (cancelled ? 'Ending' : 'Active') + '</span>' +
-          '<h3>' + (cancelled ? 'Access until ' + fmtDate(state.plus.expires) : 'Everything is open.') + '</h3>' +
-          '<p>' + esc(plan ? plan.name : 'Plus') + ' · ' +
-            (cancelled
-              ? 'Renewal is cancelled. You keep access until the date above.'
-              : plusDaysLeft() + ' days left · renews on ' + fmtDate(state.plus.expires)) +
-          '</p>' +
+          '<span class="eyebrow">' + esc(plan ? plan.name : 'Darsy plan') + ' · ' + (cancelled ? 'Ending' : 'Active') + '</span>' +
+          '<h3>' + credits + (credits === 1 ? ' pack credit' : ' pack credits') + ' to claim.</h3>' +
+          '<p>' + (cancelled
+            ? 'Renewal is cancelled. You keep your credits and member prices until ' + fmtDate(state.plus.expires) + '.'
+            : 'Renews on ' + fmtDate(state.plus.expires) + (rate ? ' · ' + Math.round(rate * 100) + '% off extra packs' : '') + '.') +
+              ' Packs you claim stay yours forever.</p>' +
         '</div>' +
-        '<a class="btn btn-ghost btn-sm" href="#/plus">Manage plan' + ICON_ARROW + '</a>' +
+        '<div class="plus-status-actions">' +
+          '<a class="btn btn-primary btn-sm" href="#/shop">Use a credit' + ICON_ARROW + '</a>' +
+          '<a class="btn btn-ghost btn-sm" href="#/plus">Manage plan</a>' +
+        '</div>' +
       '</div>';
   }
 
@@ -611,23 +622,18 @@
     var lede = $('#library-lede');
     if (lede) {
       lede.textContent = signedIn()
-        ? 'Signed in as ' + (state.user.email || accountName()) + '. Purchases sync across your devices; downloads are personal.'
-        : 'Everything you’ve bought — and everything included in Darsy Plus. Sign in to sync your packs across devices.';
+        ? 'Signed in as ' + (state.user.email || accountName()) + '. Purchases and claimed packs sync across your devices; downloads are personal.'
+        : 'Packs you bought or claimed — yours to keep. Sign in to sync your shelf across devices.';
     }
     var active = plusActive();
     var ids = state.owned.concat(state.cloudOwned).filter(function (id, i, all) {
       return all.indexOf(id) === i && !!byId(id);
     });
-    if (active) {
-      state.products.forEach(function (p) {
-        if (ids.indexOf(p.id) === -1) ids.push(p.id);
-      });
-    }
 
     if (!ids.length) {
-      var emptyTitle = active ? 'The first packs are on the way' : (signedIn() ? 'Your shelf is empty' : 'Sign in to open your shelf');
+      var emptyTitle = active ? 'Your credits are ready' : (signedIn() ? 'Your shelf is empty' : 'Sign in to open your shelf');
       var emptyCopy = active
-        ? 'Your Plus is active. New packs appear here the moment they’re published.'
+        ? 'Use a credit on any pack in the shop. Whatever you claim stays on this shelf forever.'
         : signedIn()
           ? 'Buy a pack and it lands here — downloads and lessons, kept forever.'
           : 'Already bought a pack? Sign in and it appears here. New here? Browse the shop and start with one pack.';
@@ -638,8 +644,8 @@
           '<p>' + esc(emptyCopy) + '</p>' +
           '<div class="catalogue-empty-actions">' +
             (signedIn() ? '' : '<button class="btn btn-primary" type="button" data-account>Sign in</button>') +
-            '<a class="btn ' + (signedIn() ? 'btn-primary' : 'btn-ghost') + '" href="#/shop">' + (active ? 'Visit the shop' : 'Browse the shop') + ICON_ARROW + '</a>' +
-            (active ? '' : '<a class="btn btn-ghost" href="#/plus">Get Darsy Plus</a>') +
+            '<a class="btn ' + (signedIn() ? 'btn-primary' : 'btn-ghost') + '" href="#/shop">' + (active ? 'Use a credit' : 'Browse the shop') + ICON_ARROW + '</a>' +
+            (active ? '' : '<a class="btn btn-ghost" href="#/plus">Compare plans</a>') +
           '</div>' +
         '</div>';
       return;
@@ -653,8 +659,8 @@
           '<button class="btn btn-ghost btn-sm" type="button" data-download="' + esc(p.id) + '">' + ICON_DOWN + ' PDF notes</button>'
         : '<button class="btn btn-primary btn-sm" type="button" data-download="' + esc(p.id) + '">' + ICON_DOWN + (p.filePath ? ' Download' : ' Sample PDF') + '</button>';
       var meta = isOwned(p.id)
-        ? (p.cloud ? 'Purchased · synced to your account · personal licence' : 'Purchased · lifetime access · free updates')
-        : 'Included in Plus · access until ' + fmtDate(state.plus.expires);
+        ? 'Owned · personal licence · lifetime access'
+        : 'In your library · personal licence';
       return '' +
         '<article class="lcard">' +
           '<div class="lcover ' + esc(p.gradient) + '"><span class="cover-glyph" aria-hidden="true">' + esc(p.glyph) + '</span></div>' +
@@ -677,21 +683,38 @@
     var active = plusActive();
     var current = plusPlan();
     var open = state.products.length > 0;
+    var canPay = !state.cloud || CONFIG.allowDemoCheckout;
 
     if (active && current) {
       var cancelled = !!state.plus.cancelled;
+      var credits = planCredits();
+      var rate = planDiscountRate();
       statusEl.innerHTML = '' +
         '<div class="plus-status">' +
           '<div>' +
             '<span class="eyebrow">' + (cancelled ? 'Renewal cancelled' : 'Your plan is active') + '</span>' +
-            '<h3>' + esc(current.name) + (cancelled ? ' · ends ' + fmtDate(state.plus.expires) : ' · ' + plusDaysLeft() + ' days left') + '</h3>' +
+            '<h3>' + esc(current.name) + ' · ' + credits + (credits === 1 ? ' credit' : ' credits') + ' left</h3>' +
             '<p>' + (cancelled
-              ? 'You keep every pack until ' + fmtDate(state.plus.expires) + '. Nothing will renew.'
-              : 'Every pack is open until ' + fmtDate(state.plus.expires) + '. Cancel whenever — your bought packs stay yours.') + '</p>' +
+              ? 'You keep your credits and member prices until ' + fmtDate(state.plus.expires) + '. Nothing will renew.'
+              : 'Renews on ' + fmtDate(state.plus.expires) + ' · ' + plusDaysLeft() + ' days left' +
+                (rate ? ' · ' + Math.round(rate * 100) + '% off extra packs' : '') + '. Packs you claim stay yours forever.') + '</p>' +
           '</div>' +
           '<div class="plus-status-actions">' +
-            '<a class="btn btn-ghost btn-sm" href="#/library">Open library' + ICON_ARROW + '</a>' +
+            '<a class="btn btn-primary btn-sm" href="#/shop">Use a credit' + ICON_ARROW + '</a>' +
             (cancelled ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-plus-cancel>Cancel renewal</button>') +
+          '</div>' +
+        '</div>';
+    } else if (state.plus && state.plus.expires) {
+      statusEl.innerHTML = '' +
+        '<div class="plus-status plus-status-ended">' +
+          '<div>' +
+            '<span class="eyebrow">Plan ended</span>' +
+            '<h3>Your plan ended on ' + fmtDate(state.plus.expires) + '.</h3>' +
+            '<p>Packs you claimed are still yours. Renew to get new monthly credits and member discounts.</p>' +
+          '</div>' +
+          '<div class="plus-status-actions">' +
+            '<a class="btn btn-primary btn-sm" href="#/shop">Browse packs' + ICON_ARROW + '</a>' +
+            '<a class="btn btn-ghost btn-sm" href="#/library">Open library</a>' +
           '</div>' +
         '</div>';
     } else if (!open) {
@@ -699,11 +722,24 @@
         '<div class="plus-status">' +
           '<div>' +
             '<span class="eyebrow">Pre-launch</span>' +
-            '<h3>Plus starts with the first pack.</h3>' +
-            '<p>The first real pack is being written. Until it is published, Plus cannot be started — join the list in the shop and you’ll hear first.</p>' +
+            '<h3>Plans start with the first real pack.</h3>' +
+            '<p>The first pack is being written. Join the launch list and you’ll hear first — with a launch code.</p>' +
           '</div>' +
           '<div class="plus-status-actions">' +
+            '<button class="btn btn-primary btn-sm" type="button" data-newsletter>Join the launch list</button>' +
             '<a class="btn btn-ghost btn-sm" href="#/shop">Visit the shop' + ICON_ARROW + '</a>' +
+          '</div>' +
+        '</div>';
+    } else if (!canPay) {
+      statusEl.innerHTML = '' +
+        '<div class="plus-status">' +
+          '<div>' +
+            '<span class="eyebrow">Opening soon</span>' +
+            '<h3>Online checkout is being connected.</h3>' +
+            '<p>Card, wallet and Fawry payments in EGP are being set up. Join the launch list and we’ll email you when plans open — nothing on this site charges a card today.</p>' +
+          '</div>' +
+          '<div class="plus-status-actions">' +
+            '<button class="btn btn-primary btn-sm" type="button" data-newsletter>Get launch updates</button>' +
           '</div>' +
         '</div>';
     } else {
@@ -712,12 +748,19 @@
 
     plansEl.innerHTML = plans.map(function (plan) {
       var isCurrent = active && current && current.id === plan.id;
-      var featured = !!plan.badge;
-      var label = active
-        ? (isCurrent ? 'Current plan' : 'Plus is active')
-        : !open
-          ? 'Opens with the first pack'
-          : (plan.id === 'term' ? 'Get the term pass' : 'Start Plus');
+      var featured = plan.id === 'master';
+      var label;
+      if (active) {
+        label = isCurrent ? 'Current plan' : 'Plans are active';
+      } else if (!open) {
+        label = 'Opens with the first pack';
+      } else if (!canPay) {
+        label = 'Get launch updates';
+      } else {
+        label = 'Choose ' + plan.name;
+      }
+      var disabled = active || !open;
+      var priceCut = plan.discount ? '<span class="plan-cut">' + plan.discount + '% off extra packs</span>' : '';
       return '' +
         '<article class="plan' + (featured ? ' plan-featured' : '') + (isCurrent ? ' plan-current' : '') + '">' +
           (plan.badge ? '<span class="plan-badge">' + esc(plan.badge) + '</span>' : '') +
@@ -726,12 +769,17 @@
             '<p>' + esc(plan.tagline) + '</p>' +
           '</div>' +
           '<div class="plan-price">' + money(plan.price) + '<small>/' + esc(plan.period) + '</small></div>' +
+          '<div class="plan-credits"><b>' + (plan.credits || 0) + '</b> pack credit' + ((plan.credits || 0) === 1 ? '' : 's') + ' every month' + priceCut + '</div>' +
           '<p class="plan-note">' + esc(plan.note) + '</p>' +
           '<ul class="plan-list">' + (plan.includes || []).map(function (i) {
             return '<li>' + esc(i) + '</li>';
           }).join('') + '</ul>' +
-          '<button class="btn ' + (featured ? 'btn-primary' : 'btn-ghost') + '" type="button" data-plus-buy="' + esc(plan.id) + '"' + ((active || !open) ? ' disabled' : '') + '>' +
-            esc(label) + ((active || !open) ? '' : ICON_ARROW) +
+          '<button class="btn ' + (featured && !disabled ? 'btn-primary' : 'btn-ghost') + '" type="button" ' +
+            (!disabled && !canPay
+              ? 'data-newsletter'
+              : 'data-plus-buy="' + esc(plan.id) + '"') +
+            (disabled ? ' disabled' : '') + '>' +
+            esc(label) + ((disabled || !canPay) ? '' : ICON_ARROW) +
           '</button>' +
         '</article>';
     }).join('');
@@ -841,8 +889,10 @@
     var p = byId(id);
     if (!p) return;
     var owned = isOwned(p.id);
-    var access = hasAccess(p.id);
-    var included = plusActive() && !owned;
+    var member = plusActive() && !owned;
+    var rate = planDiscountRate();
+    var cut = member && rate ? Math.round(p.price * rate) : 0;
+    var credits = packCreditCost(p);
     openModal('' +
       '<div class="pmodal">' +
         '<div class="pmodal-art ' + esc(p.gradient) + '">' +
@@ -857,24 +907,34 @@
           '<p class="blurb">' + esc(p.blurb) + '</p>' +
           tabsPanel(p) +
           '<div class="buy-row">' +
-            '<span class="price' + (included ? ' price-inc' : '') + '">' +
-              (owned ? 'Owned' : included ? 'Included' : money(p.price) + (p.oldPrice ? '<s>' + money(p.oldPrice) + '</s>' : '')) +
+            '<span class="price">' +
+              (owned ? 'Owned'
+                : member && cut
+                  ? money(p.price - cut) + '<s>' + money(p.price) + '</s>'
+                  : money(p.price) + (p.oldPrice ? '<s>' + money(p.oldPrice) + '</s>' : '')) +
             '</span>' +
-            (access
+            (owned
               ? '<div class="buy-actions"><button class="btn btn-primary" type="button" data-go-library>Go to library' + ICON_ARROW + '</button></div>'
-              : '<div class="buy-actions">' +
-                  '<button class="btn btn-ghost" type="button" data-add="' + esc(p.id) + '">Add to cart</button>' +
-                  '<button class="btn btn-primary" type="button" data-buy-now="' + esc(p.id) + '">Buy now' + ICON_ARROW + '</button>' +
-                '</div>') +
+              : member
+                ? '<div class="buy-actions">' +
+                    '<button class="btn btn-primary" type="button" data-claim="' + esc(p.id) + '">Claim · ' + credits + ' credit' + (credits === 1 ? '' : 's') + '</button>' +
+                    '<button class="btn btn-ghost" type="button" data-add="' + esc(p.id) + '">Buy extra · ' + money(memberPrice(p.price)) + '</button>' +
+                  '</div>'
+                : '<div class="buy-actions">' +
+                    '<button class="btn btn-ghost" type="button" data-add="' + esc(p.id) + '">Add to cart</button>' +
+                    '<button class="btn btn-primary" type="button" data-buy-now="' + esc(p.id) + '">Buy now' + ICON_ARROW + '</button>' +
+                  '</div>') +
           '</div>' +
           '<p class="buy-meta">' +
             (owned
               ? 'You own this · lifetime updates · personal licence'
-              : included
-                ? 'Included in your Plus · open until ' + fmtDate(state.plus.expires)
+              : member
+                ? 'Uses ' + credits + ' of your ' + planCredits() + ' credits · packs you claim stay yours'
                 : 'One payment · personal licence · instant access') +
           '</p>' +
-          (access ? '' : '<a class="plus-inline" href="#/plus" data-close>Or get every pack with <b>Darsy Plus</b> →</a>') +
+          (owned ? '' : '<a class="plus-inline" href="#/plus" data-close>' +
+            (member ? 'Member price is ' + money(memberPrice(p.price)) + ' · manage your plan →' : 'Or save with <b>Darsy plans</b> →') +
+          '</a>') +
         '</div>' +
       '</div>', true);
   }
@@ -889,9 +949,11 @@
   }
   function cartTotals() {
     var sub = cartItems().reduce(function (n, p) { return n + p.price; }, 0);
-    var rate = CONFIG.promos[state.promo] || 0;
+    var promoRate = CONFIG.promos[state.promo] || 0;
+    var memberRate = planDiscountRate();
+    var rate = Math.max(promoRate, memberRate);
     var disc = sub * rate;
-    return { sub: sub, disc: disc, rate: rate, total: Math.max(0, sub - disc) };
+    return { sub: sub, disc: disc, rate: rate, promoRate: promoRate, memberRate: memberRate, total: Math.max(0, sub - disc) };
   }
   function cartCount() { return state.cart.length; }
 
@@ -908,7 +970,6 @@
   function addToCart(id) {
     var p = byId(id);
     if (!p) return;
-    if (plusActive()) { toast('Every pack is included in your Plus'); if (state.route !== 'library') location.hash = '#/library'; return; }
     if (isOwned(id)) { toast('You already own this — check your library'); return; }
     if (inCart(id)) { openCart(); return; }
     state.cart.push(id);
@@ -918,6 +979,37 @@
     if (cartOpen) refreshCart(); else openCart();
     renderShop();
     renderFeatured();
+  }
+
+  function claimPack(id) {
+    var p = byId(id);
+    if (!p) return;
+    if (!plusActive()) { toast('Start a plan to use pack credits'); return; }
+    if (isOwned(id)) { toast('You already own this pack'); return; }
+    if (state.cloud && !CONFIG.allowDemoCheckout) {
+      toast('Claiming opens with payments — your credits are safe');
+      return;
+    }
+    var cost = packCreditCost(p);
+    var left = planCredits();
+    if (left < cost) {
+      toast('Not enough credits — you have ' + left + ' and this needs ' + cost);
+      return;
+    }
+    state.plus.credits = left - cost;
+    store.set('plus', state.plus);
+    if (p.cloud && signedIn()) {
+      window.DarsyCloud.grantEntitlement(p.id, 'credit').catch(function () {});
+      state.cloudOwned.push(p.id);
+      state.cloudPurchased.push(p.id);
+    } else {
+      state.owned.push(p.id);
+      store.set('owned', state.owned);
+    }
+    updateBadge();
+    refreshAll();
+    toast('Claimed · ' + state.plus.credits + ' credit' + (state.plus.credits === 1 ? '' : 's') + ' left');
+    if (state.route !== 'library') location.hash = '#/library';
   }
 
   function removeFromCart(id) {
@@ -1053,7 +1145,7 @@
       promoHtml +
       '<div class="totals">' +
         '<div class="row"><span>Subtotal</span><span>' + money(t.sub) + '</span></div>' +
-        (t.disc ? '<div class="row save"><span>Student discount</span><span>−' + money(t.disc) + '</span></div>' : '') +
+        (t.disc ? '<div class="row save"><span>' + (t.memberRate > t.promoRate ? 'Darsy member discount' : 'Student discount') + '</span><span>−' + money(t.disc) + '</span></div>' : '') +
         '<div class="grand"><span>Total</span><b>' + money(t.total) + '</b></div>' +
       '</div>' +
       '<button class="btn btn-primary" type="button" data-checkout>Checkout' + ICON_ARROW + '</button>' +
@@ -1081,7 +1173,7 @@
   function openCheckout(planId) {
     var plan = planId ? plusPlan(planId) : null;
     if (planId && !plan) return;
-    if (planId && !state.products.length) { toast('Plus opens when the first pack is published'); return; }
+    if (planId && !state.products.length) { toast('Plans open when the first pack is published'); return; }
     if (state.cloud && !CONFIG.allowDemoCheckout) {
       toast('Online payments are being connected — checkout opens at launch');
       return;
@@ -1090,9 +1182,8 @@
       openAuth('signin', 'Sign in first — your purchase is saved to your account and your library.');
       return;
     }
-    if (plusActive()) {
-      toast(plan ? 'Plus is already active' : 'Your Plus covers every pack — open your library');
-      if (!plan && state.route !== 'library') location.hash = '#/library';
+    if (plusActive() && plan) {
+      toast('Your plan is already active — manage it below');
       return;
     }
     var items = plan ? [] : cartItems();
@@ -1105,7 +1196,7 @@
     var rows = plan
       ? '<div class="summary plan-summary">' +
           '<div class="scover g-forest"><span class="cover-glyph" aria-hidden="true">✦</span></div>' +
-          '<div><span class="mini">Darsy Plus</span><h3>' + esc(plan.name) + ' · ' + esc(plan.period) + '</h3></div>' +
+          '<div><span class="mini">Darsy plan · ' + (plan.credits || 0) + ' credit' + ((plan.credits || 0) === 1 ? '' : 's') + '/month</span><h3>' + esc(plan.name) + ' · ' + esc(plan.period) + '</h3></div>' +
           '<span class="sprice">' + money(plan.price) + '</span>' +
         '</div>'
       : items.map(function (p) {
@@ -1120,14 +1211,14 @@
     openModal('' +
       '<div class="modal-body">' +
         '<div class="co-head">' +
-          '<h2>' + (plan ? 'Start Plus' : 'Checkout') + '</h2>' +
-          '<p>Demo checkout — no card is charged. Connect Paymob or Stripe to go live.</p>' +
+          '<h2>' + (plan ? 'Start ' + esc(plan.name) : 'Checkout') + '</h2>' +
+          '<p>Demo checkout — no card is charged. Connect Paymob to go live.</p>' +
         '</div>' +
         (items.length > 1 ? '<div class="co-list">' + rows + '</div>' : rows) +
-        (t.disc ? '<div class="totals" style="margin-bottom:14px"><div class="row save"><span>' + esc(state.promo) + ' discount</span><span>−' + money(t.disc) + '</span></div><div class="row"><span>Total</span><span style="color:var(--ink);font-weight:800">' + money(t.total) + '</span></div></div>' : '') +
+        (t.disc ? '<div class="totals" style="margin-bottom:14px"><div class="row save"><span>' + (t.memberRate > t.promoRate ? 'Darsy member discount' : esc(state.promo) + ' discount') + '</span><span>−' + money(t.disc) + '</span></div><div class="row"><span>Total</span><span style="color:var(--ink);font-weight:800">' + money(t.total) + '</span></div></div>' : '') +
         '<div class="demo-note"><span>⚠</span><span><b>Demo mode.</b> Submit the form and ' +
           (plan
-            ? 'Plus is activated in this browser so you can try the whole flow.'
+            ? 'your plan and credits are activated in this browser so you can try the whole flow.'
             : (items.length > 1 ? 'these packs are' : 'this pack is') + ' added to your library so you can try the whole flow.') +
           (state.cloud && signedIn() ? ' Cloud packs are also saved to your account.' : '') +
         '</span></div>' +
@@ -1139,8 +1230,8 @@
             '<label class="field"><span>Expiry</span><input type="text" name="exp" required placeholder="MM / YY" maxlength="7" autocomplete="cc-exp"></label>' +
             '<label class="field"><span>CVC</span><input type="text" name="cvc" required inputmode="numeric" placeholder="123" maxlength="4" autocomplete="cc-csc"></label>' +
           '</div>' +
-          '<button class="btn btn-primary btn-block" type="submit">' + (plan ? 'Start Plus · ' : 'Pay ') + money(t.total) + ICON_ARROW + '</button>' +
-          '<p class="secure">🔒 Encrypted · Paymob / Stripe when live · one student, files stamped with your name</p>' +
+          '<button class="btn btn-primary btn-block" type="submit">' + (plan ? 'Start ' + esc(plan.name) + ' · ' : 'Pay ') + money(t.total) + ICON_ARROW + '</button>' +
+          '<p class="secure">🔒 Encrypted · Paymob when live · one student, files stamped with your name</p>' +
         '</form>' +
       '</div>');
 
@@ -1167,7 +1258,7 @@
 
   function activatePlus(plan) {
     var now = Date.now();
-    state.plus = { plan: plan.id, started: now, expires: now + plan.days * DAY, cancelled: false };
+    state.plus = { plan: plan.id, started: now, expires: now + plan.days * DAY, credits: plan.credits || 0, cancelled: false };
     store.set('plus', state.plus);
     state.cart = [];
     state.promo = '';
@@ -1192,16 +1283,16 @@
             '<div class="tick">' +
               '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>' +
             '</div>' +
-            '<h2>Plus is on.</h2>' +
-            '<p><b>' + esc(plan.name) + '</b> is active until <b>' + fmtDate(state.plus.expires) + '</b>.' +
-              '<br>Every pack is now in your library, and new ones appear automatically.</p>' +
+            '<h2>' + esc(plan.name) + ' is on.</h2>' +
+            '<p><b>' + (plan.credits || 0) + ' pack credit' + ((plan.credits || 0) === 1 ? '' : 's') + '</b> added. Your plan runs until <b>' + fmtDate(state.plus.expires) + '</b>.' +
+              '<br>Use a credit on any pack in the shop — whatever you claim stays yours.</p>' +
             '<div class="actions">' +
-              '<a class="btn btn-primary btn-block" href="#/library" data-close>Open my library' + ICON_ARROW + '</a>' +
-              '<a class="btn btn-ghost btn-block" href="#/shop" data-close>See the packs</a>' +
+              '<a class="btn btn-primary btn-block" href="#/shop" data-close>Use a credit' + ICON_ARROW + '</a>' +
+              '<a class="btn btn-ghost btn-block" href="#/library" data-close>Open my library</a>' +
             '</div>' +
           '</div>' +
         '</div>');
-      toast('Darsy Plus is active');
+      toast(plan.name + ' is active');
       return;
     }
 
@@ -1764,7 +1855,7 @@
     var titles = {
       home: 'Darsy — exam notes & lessons for Egyptian students',
       shop: 'Shop packs · Darsy',
-      plus: 'Darsy Plus · every pack, one plan',
+      plus: 'Darsy plans · monthly pack credits',
       library: 'Your library · Darsy',
       about: 'About Darsy'
     };
@@ -2060,10 +2151,13 @@
 
       var plusBuy = t.closest('[data-plus-buy]');
       if (plusBuy) {
-        if (plusActive()) { toast('Plus is already active'); return; }
+        if (plusActive()) { toast('Your plan is already active'); return; }
         openCheckout(plusBuy.getAttribute('data-plus-buy'));
         return;
       }
+
+      var claim = t.closest('[data-claim]');
+      if (claim) { claimPack(claim.getAttribute('data-claim')); return; }
 
       var plusCancel = t.closest('[data-plus-cancel]');
       if (plusCancel) { cancelPlus(); return; }
@@ -2071,7 +2165,6 @@
       var buyNow = t.closest('[data-buy-now]');
       if (buyNow) {
         var bid = buyNow.getAttribute('data-buy-now');
-        if (plusActive()) { toast('Every pack is included in your Plus'); return; }
         if (!inCart(bid)) state.cart.push(bid);
         store.set('cart', state.cart);
         updateBadge();
@@ -2086,7 +2179,7 @@
       if (dl) {
         var dp = byId(dl.getAttribute('data-download'));
         if (dp) {
-          if (!hasAccess(dp.id)) { toast('Get this pack first — or start Plus'); return; }
+          if (!hasAccess(dp.id)) { toast('Buy this pack first — or claim it with a plan credit'); return; }
           if (dp.cloud && dp.filePath) {
             toast('Preparing your download…');
             window.DarsyCloud.signedPackUrl(dp.filePath).then(function (url) {
@@ -2109,7 +2202,7 @@
       var play = t.closest('[data-play]');
       if (play) {
         var pid = play.getAttribute('data-play');
-        if (!hasAccess(pid)) { toast('Get this pack first — or start Plus'); return; }
+        if (!hasAccess(pid)) { toast('Buy this pack first — or claim it with a plan credit'); return; }
         var pp = byId(pid);
         var safePlayUrl = pp && pp.videoUrl ? safeHttpUrl(pp.videoUrl) : '';
         if (safePlayUrl) window.open(safePlayUrl, '_blank', 'noopener,noreferrer');

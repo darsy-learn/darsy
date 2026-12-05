@@ -17,13 +17,13 @@ Then visit `http://localhost:4321`.
 
 | Page | What it does |
 | --- | --- |
-| **Home** | Subject-neutral hero, featured packs, German der/die/das warm-up quiz (clearly labelled as the German sample), sample page, FAQ, Plus teaser |
-| **Shop** | Subject filters + format filters + live search (`/` focuses it), Plus strip, empty state until real packs are published |
-| **Product modal** | Contents, sample page, how-it-works, add to cart or buy now, Plus-included state |
-| **Darsy Plus** | Monthly and term plans, active/cancelled status, cancellation, access-aware library |
-| **Cart drawer** | Multi-item cart, promo code `DARSTUDENT` (10% off) |
-| **Checkout** | Demo checkout that activates Plus or grants a pack; requires an account when Supabase is configured |
-| **Library** | Purchases synced to the signed-in account; every pack while Plus is active; signed downloads and video player |
+| **Home** | Subject-neutral hero, featured packs, German der/die/das warm-up quiz (clearly labelled as the German sample), sample page, FAQ, plans teaser |
+| **Shop** | Subject filters + format filters + live search (`/` focuses it), plans strip, member prices, empty state until real packs are published |
+| **Product modal** | Contents, sample page, how-it-works, add to cart, buy now, and claim-with-credit for members |
+| **Darsy plans** | Plus / Master / Ultimate credit plans, credit rules, active/cancelled/expired status, cancellation |
+| **Cart drawer** | Multi-item cart, promo code `DARSTUDENT` (10% off), member discount (10/20/30%) |
+| **Checkout** | Demo checkout that activates a plan or grants a pack; requires an account when Supabase is configured |
+| **Library** | Purchases and claimed packs synced to the signed-in account; credits banner; signed downloads and video player |
 | **Account** | Email/password sign-up, sign-in, role badge, sign-out |
 | **Studio** | Authenticated teacher/admin dashboard: create packs, upload PDFs to private storage, list/delete own packs |
 | **People & roles** | Admin-only panel: promote students to Teacher, or make another admin, via an RPC |
@@ -96,7 +96,9 @@ Policies allow:
 
 Downloads call `createSignedUrl(path, 120)` — links last two minutes and are tied to the account that requested them.
 
-Plus is still a local/demo subscription, so while it is active the app creates `entitlements` rows with `source = 'plus'` for signed-in subscribers. That lets private-storage policies authorise their downloads. When the local subscription lapses, the app deletes those `source = 'plus'` rows again (a delete policy allows users to remove only their own Plus rows). A real paid Plus must replace this with a server-verified subscription before launch.
+Plans no longer grant every pack. A plan grants monthly **credits** (1, 3 or 5) and a member discount. Each claim writes an entitlement with `source = 'credit'`; bought packs use `source = 'purchase'`. Legacy `source = 'plus'` rows from the old demo are deleted and never recreated.
+
+Real plans must be granted by a server-verified subscription webhook before launch. The browser-side demo path only runs when `CONFIG.allowDemoCheckout` is true.
 
 ---
 
@@ -179,16 +181,21 @@ Teachers can only see and delete their own packs. Admins see every pack.
 | Product | Price | Access |
 | --- | --- | --- |
 | Single pack | **E£50–100** | Bought once, kept forever, including updates |
-| Darsy Plus Monthly | **E£99 / 30 days** | Every pack while active; new packs included |
-| Darsy Plus Term | **E£249 / 120 days** | Same, paid once; saves E£147 vs monthly |
+| Darsy Plus | **E£99 / month** | 1 pack credit/month · 10% off extra packs |
+| Darsy Master | **E£199 / month** | 3 credits/month · 20% off · video lessons · early access |
+| Darsy Ultimate | **E£349 / month** | 5 credits/month · 30% off · video · priority support · 1 topic request |
 
-Plus and one-off purchases coexist:
+Credit rules:
 
-- A bought pack stays yours after Plus ends.
-- Cancelling Plus cancels renewal, not the remaining days.
-- Plus access is tied to one student; school/classroom use needs a separate licence.
+- **1 credit = 1 single pack; a bundle costs 2 credits.**
+- **Claimed and bought packs stay yours forever.**
+- **Rollover:** unused credits last until the end of the following month, capped at 2× the monthly allowance.
+- **Failed payment:** 3-day grace, then the plan expires.
+- **At expiry:** unused credits lapse and perks stop; owned packs and history stay.
+- **Cancellation:** access continues until the end of the paid month.
+- **Video lessons:** included in Master and Ultimate while the plan is active; Plus members buy them separately.
 
-Change plans in `window.PLUS_PLANS` at the bottom of `js/data.js`. Change the promo code in `CONFIG.promos` at the top of `js/app.js`.
+Change plans in `window.PLUS_PLANS` and credit rules in `window.PLUS_RULES` at the bottom of `js/data.js`. Change the promo code in `CONFIG.promos` at the top of `js/app.js`.
 
 ---
 
@@ -202,7 +209,7 @@ What is implemented now:
 - Every download is a **2-minute signed URL** requested by the signed-in student.
 - Storage policies check entitlement (or owner/admin), so a URL cannot be minted by someone who did not buy.
 - Entitlements are readable only by their owner.
-- Plus subscribers get account-bound `plus` entitlement rows while the demo subscription is active; those rows are removed at expiry.
+- Plan claims create account-bound `credit` entitlement rows; bought packs create `purchase` rows. Legacy blanket `plus` rows are removed.
 - Checkout asks for the name that goes on locally generated PDFs.
 - The licence says one student, no forwarding, no resale.
 - The FAQ and legal modals say plainly that sharing links/files is outside the licence.
@@ -276,11 +283,11 @@ Students expect Visa, Mastercard, **Meeza**, **InstaPay** and sometimes Vodafone
 Integration shape:
 
 1. Create a Paymob/Fawry merchant account and complete KYC.
-2. Create products/prices for each pack and both Plus plans.
+2. Create products/prices for each pack and all three plans.
 3. Create an order on your server, redirect to the provider's hosted checkout.
 4. Verify the webhook signature server-side.
-5. On success, write the order + entitlement, then email the receipt and library link.
-6. For Plus, store `plan`, `started_at`, `expires_at`, `cancelled_at` and renew via the provider's recurring API or a scheduled job.
+5. On success, write the order + entitlement/credits, then email the receipt and library link.
+6. For plans, store `plan`, `started_at`, `current_period_end`, `cancelled_at`, grant credits per period, and renew via the provider's recurring API or a scheduled job.
 
 Replace the demo submit handler in `completeOrder()` / `openCheckout()` with the hosted-checkout redirect. **Never put secret keys in this folder.** Only publishable/public keys belong in front-end code.
 
