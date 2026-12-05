@@ -152,8 +152,8 @@ window.PLUS_PLANS = [
     ]
   },
   {
-    id: 'master',
-    name: 'Darsy Master',
+    id: 'pro',
+    name: 'Darsy Pro',
     tagline: 'Three credits for a heavy term',
     price: 199,
     period: 'month',

@@ -20,7 +20,7 @@ Then visit `http://localhost:4321`.
 | **Home** | Subject-neutral hero, featured packs, German der/die/das warm-up quiz (clearly labelled as the German sample), sample page, FAQ, plans teaser |
 | **Shop** | Subject filters + format filters + live search (`/` focuses it), plans strip, member prices, empty state until real packs are published |
 | **Product modal** | Contents, sample page, how-it-works, add to cart, buy now, and claim-with-credit for members |
-| **Darsy plans** | Plus / Master / Ultimate credit plans, credit rules, active/cancelled/expired status, cancellation |
+| **Darsy plans** | Plus / Pro / Ultimate credit plans, credit rules, active/cancelled/expired status, cancellation |
 | **Cart drawer** | Multi-item cart, promo code `DARSTUDENT` (10% off), member discount (10/20/30%) |
 | **Checkout** | Demo checkout that activates a plan or grants a pack; requires an account when Supabase is configured |
 | **Library** | Purchases and claimed packs synced to the signed-in account; credits banner; signed downloads and video player |
@@ -182,7 +182,7 @@ Teachers can only see and delete their own packs. Admins see every pack.
 | --- | --- | --- |
 | Single pack | **E£50–100** | Bought once, kept forever, including updates |
 | Darsy Plus | **E£99 / month** | 1 pack credit/month · 10% off extra packs |
-| Darsy Master | **E£199 / month** | 3 credits/month · 20% off · video lessons · early access |
+| Darsy Pro | **E£199 / month** | 3 credits/month · 20% off · video lessons · early access |
 | Darsy Ultimate | **E£349 / month** | 5 credits/month · 30% off · video · priority support · 1 topic request |
 
 Credit rules:
@@ -193,7 +193,8 @@ Credit rules:
 - **Failed payment:** 3-day grace, then the plan expires.
 - **At expiry:** unused credits lapse and perks stop; owned packs and history stay.
 - **Cancellation:** access continues until the end of the paid month.
-- **Video lessons:** included in Master and Ultimate while the plan is active; Plus members buy them separately.
+- **Video lessons:** included in Pro and Ultimate while the plan is active; Plus members buy them separately.
+- **Free packs (price E£0):** no card and no credit are used. A signed-in student gets a `free` entitlement, so the pack lands in their library like a purchase.
 
 Change plans in `window.PLUS_PLANS` and credit rules in `window.PLUS_RULES` at the bottom of `js/data.js`. Change the promo code in `CONFIG.promos` at the top of `js/app.js`.
 

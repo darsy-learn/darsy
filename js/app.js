@@ -117,6 +117,7 @@
   function plusPlan(id) {
     var plans = window.PLUS_PLANS || [];
     var wanted = id || (state.plus && state.plus.plan);
+    if (wanted === 'master') wanted = 'pro';
     for (var i = 0; i < plans.length; i++) {
       if (plans[i].id === wanted) return plans[i];
     }
@@ -148,6 +149,10 @@
   function packCreditCost(p) {
     var rules = window.PLUS_RULES || {};
     return p && p.type === 'bundle' ? (rules.bundleCredits || 2) : 1;
+  }
+  function isFreePack(p) { return !!(p && !(Number(p.price) > 0)); }
+  function allFree(items) {
+    return !!(items && items.length) && items.every(isFreePack);
   }
 
   var toastTimer;
@@ -463,7 +468,8 @@
     var owned = isOwned(p.id);
     var access = hasAccess(p.id);
     var added = inCart(p.id);
-    var member = plusActive() && !owned;
+    var free = isFreePack(p);
+    var member = plusActive() && !owned && !free;
     var rate = planDiscountRate();
     var memberCut = member && rate ? Math.round(p.price * rate) : 0;
     var credits = packCreditCost(p);
@@ -490,6 +496,7 @@
           '<div class="pcard-foot">' +
             '<span class="price">' +
               (owned ? 'Owned'
+                : free ? 'Free'
                 : member && memberCut
                   ? money(p.price - memberCut) + '<s>' + money(p.price) + '</s>'
                   : money(p.price) + (p.oldPrice ? '<s>' + money(p.oldPrice) + '</s>' : '')) +
@@ -498,7 +505,7 @@
               (access ? action
                 : '<button class="icon-add' + (added ? ' added' : '') + '" type="button" data-add="' + esc(p.id) + '" aria-label="Add ' + esc(p.title) + ' to cart">' +
                     (added ? ICON_CHECK : ICON_PLUS) + '</button>') +
-              '<button class="pill-btn" type="button" data-open="' + esc(p.id) + '">' + (member ? 'Claim · ' + credits : 'View') + ICON_ARROW + '</button>' +
+              '<button class="pill-btn" type="button" data-open="' + esc(p.id) + '">' + (free ? 'Get free' : member ? 'Claim · ' + credits : 'View') + ICON_ARROW + '</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -748,7 +755,7 @@
 
     plansEl.innerHTML = plans.map(function (plan) {
       var isCurrent = active && current && current.id === plan.id;
-      var featured = plan.id === 'master';
+      var featured = plan.id === 'pro';
       var label;
       if (active) {
         label = isCurrent ? 'Current plan' : 'Plans are active';
@@ -889,7 +896,8 @@
     var p = byId(id);
     if (!p) return;
     var owned = isOwned(p.id);
-    var member = plusActive() && !owned;
+    var free = isFreePack(p);
+    var member = plusActive() && !owned && !free;
     var rate = planDiscountRate();
     var cut = member && rate ? Math.round(p.price * rate) : 0;
     var credits = packCreditCost(p);
@@ -909,30 +917,38 @@
           '<div class="buy-row">' +
             '<span class="price">' +
               (owned ? 'Owned'
+                : free ? 'Free'
                 : member && cut
                   ? money(p.price - cut) + '<s>' + money(p.price) + '</s>'
                   : money(p.price) + (p.oldPrice ? '<s>' + money(p.oldPrice) + '</s>' : '')) +
             '</span>' +
             (owned
               ? '<div class="buy-actions"><button class="btn btn-primary" type="button" data-go-library>Go to library' + ICON_ARROW + '</button></div>'
-              : member
+              : free
                 ? '<div class="buy-actions">' +
-                    '<button class="btn btn-primary" type="button" data-claim="' + esc(p.id) + '">Claim · ' + credits + ' credit' + (credits === 1 ? '' : 's') + '</button>' +
-                    '<button class="btn btn-ghost" type="button" data-add="' + esc(p.id) + '">Buy extra · ' + money(memberPrice(p.price)) + '</button>' +
-                  '</div>'
-                : '<div class="buy-actions">' +
                     '<button class="btn btn-ghost" type="button" data-add="' + esc(p.id) + '">Add to cart</button>' +
-                    '<button class="btn btn-primary" type="button" data-buy-now="' + esc(p.id) + '">Buy now' + ICON_ARROW + '</button>' +
-                  '</div>') +
+                    '<button class="btn btn-primary" type="button" data-buy-now="' + esc(p.id) + '">Get it free' + ICON_ARROW + '</button>' +
+                  '</div>'
+                : member
+                  ? '<div class="buy-actions">' +
+                      '<button class="btn btn-primary" type="button" data-claim="' + esc(p.id) + '">Claim · ' + credits + ' credit' + (credits === 1 ? '' : 's') + '</button>' +
+                      '<button class="btn btn-ghost" type="button" data-add="' + esc(p.id) + '">Buy extra · ' + money(memberPrice(p.price)) + '</button>' +
+                    '</div>'
+                  : '<div class="buy-actions">' +
+                      '<button class="btn btn-ghost" type="button" data-add="' + esc(p.id) + '">Add to cart</button>' +
+                      '<button class="btn btn-primary" type="button" data-buy-now="' + esc(p.id) + '">Buy now' + ICON_ARROW + '</button>' +
+                    '</div>') +
           '</div>' +
           '<p class="buy-meta">' +
             (owned
               ? 'You own this · lifetime updates · personal licence'
-              : member
-                ? 'Uses ' + credits + ' of your ' + planCredits() + ' credits · packs you claim stay yours'
-                : 'One payment · personal licence · instant access') +
+              : free
+                ? 'Free pack · no payment needed · personal licence'
+                : member
+                  ? 'Uses ' + credits + ' of your ' + planCredits() + ' credits · packs you claim stay yours'
+                  : 'One payment · personal licence · instant access') +
           '</p>' +
-          (owned ? '' : '<a class="plus-inline" href="#/plus" data-close>' +
+          (owned || free ? '' : '<a class="plus-inline" href="#/plus" data-close>' +
             (member ? 'Member price is ' + money(memberPrice(p.price)) + ' · manage your plan →' : 'Or save with <b>Darsy plans</b> →') +
           '</a>') +
         '</div>' +
@@ -984,8 +1000,9 @@
   function claimPack(id) {
     var p = byId(id);
     if (!p) return;
-    if (!plusActive()) { toast('Start a plan to use pack credits'); return; }
     if (isOwned(id)) { toast('You already own this pack'); return; }
+    if (isFreePack(p)) { completeOrder([p], null, null); return; }
+    if (!plusActive()) { toast('Start a plan to use pack credits'); return; }
     if (state.cloud && !CONFIG.allowDemoCheckout) {
       toast('Claiming opens with payments — your credits are safe');
       return;
@@ -1111,7 +1128,7 @@
       return '' +
         '<div class="citem">' +
           '<div class="citem-cover ' + esc(p.gradient) + '"><span class="cover-glyph" aria-hidden="true">' + esc(p.glyph) + '</span></div>' +
-          '<div><h3>' + esc(p.title) + '</h3><div class="cmeta">' + esc(p.tag) + ' · ' + esc(p.meta) + '</div><div class="cprice">' + money(p.price) + '</div></div>' +
+          '<div><h3>' + esc(p.title) + '</h3><div class="cmeta">' + esc(p.tag) + ' · ' + esc(p.meta) + '</div><div class="cprice">' + (isFreePack(p) ? 'Free' : money(p.price)) + '</div></div>' +
           '<button class="rm" type="button" data-remove="' + esc(p.id) + '" aria-label="Remove ' + esc(p.title) + '">' + ICON_TRASH + '</button>' +
         '</div>';
     }).join('');
@@ -1136,7 +1153,8 @@
     body.innerHTML = itemsHtml;
 
     var t = cartTotals();
-    var promoHtml = t.rate
+    var freeCart = allFree(items);
+    var promoHtml = freeCart ? '' : t.rate
       ? '<div class="promo-ok"><span>Code ' + esc(state.promo) + ' — ' + Math.round(t.rate * 100) + '% off</span><button type="button" data-clear-promo>Remove</button></div>'
       : '<form class="promo" id="promo-form"><input id="promo-input" type="text" placeholder="Promo code" autocomplete="off" aria-label="Promo code"><button type="submit">Apply</button></form>' +
         (state.promoError ? '<p class="promo-err" id="promo-err">' + esc(state.promoError) + '</p>' : '');
@@ -1144,12 +1162,12 @@
     foot.innerHTML =
       promoHtml +
       '<div class="totals">' +
-        '<div class="row"><span>Subtotal</span><span>' + money(t.sub) + '</span></div>' +
+        '<div class="row"><span>Subtotal</span><span>' + (freeCart ? 'Free' : money(t.sub)) + '</span></div>' +
         (t.disc ? '<div class="row save"><span>' + (t.memberRate > t.promoRate ? 'Darsy member discount' : 'Student discount') + '</span><span>−' + money(t.disc) + '</span></div>' : '') +
-        '<div class="grand"><span>Total</span><b>' + money(t.total) + '</b></div>' +
+        '<div class="grand"><span>Total</span><b>' + (freeCart ? 'Free' : money(t.total)) + '</b></div>' +
       '</div>' +
-      '<button class="btn btn-primary" type="button" data-checkout>Checkout' + ICON_ARROW + '</button>' +
-      '<p class="cart-note">Secure checkout · instant download · lifetime access</p>';
+      '<button class="btn btn-primary" type="button" data-checkout>' + (freeCart ? (items.length === 1 ? 'Get it free' : 'Get them free') : 'Checkout') + ICON_ARROW + '</button>' +
+      '<p class="cart-note">' + (freeCart ? 'No payment needed · saved to your library' : 'Secure checkout · instant download · lifetime access') + '</p>';
   }
 
   function applyPromo(code) {
@@ -1174,20 +1192,23 @@
     var plan = planId ? plusPlan(planId) : null;
     if (planId && !plan) return;
     if (planId && !state.products.length) { toast('Plans open when the first pack is published'); return; }
-    if (state.cloud && !CONFIG.allowDemoCheckout) {
-      toast('Online payments are being connected — checkout opens at launch');
-      return;
-    }
-    if (state.cloud && !signedIn()) {
-      openAuth('signin', 'Sign in first — your purchase is saved to your account and your library.');
-      return;
-    }
     if (plusActive() && plan) {
       toast('Your plan is already active — manage it below');
       return;
     }
     var items = plan ? [] : cartItems();
     if (!plan && !items.length) { toast('Your cart is empty'); return; }
+    var freeOrder = !plan && allFree(items);
+    if (state.cloud && !CONFIG.allowDemoCheckout && !freeOrder) {
+      toast('Online payments are being connected — checkout opens at launch');
+      return;
+    }
+    if (state.cloud && !signedIn()) {
+      openAuth('signin', freeOrder
+        ? 'Sign in so this free pack is saved to your account and your library.'
+        : 'Sign in first — your purchase is saved to your account and your library.');
+      return;
+    }
     var preEmail = (state.profile && state.profile.email) || (state.user && state.user.email) || (state.buyer && state.buyer.email) || '';
     var preName = (state.profile && state.profile.full_name) || (state.buyer && state.buyer.name) || '';
     var t = plan ? { sub: plan.price, disc: 0, rate: 0, total: plan.price } : cartTotals();
@@ -1204,54 +1225,67 @@
             '<div class="summary">' +
               '<div class="scover ' + esc(p.gradient) + '"><span class="cover-glyph" aria-hidden="true">' + esc(p.glyph) + '</span></div>' +
               '<div><span class="mini">' + esc(p.tag) + '</span><h3>' + esc(p.title) + '</h3></div>' +
-              '<span class="sprice">' + money(p.price) + '</span>' +
+              '<span class="sprice">' + (isFreePack(p) ? 'Free' : money(p.price)) + '</span>' +
             '</div>';
         }).join('');
 
-    openModal('' +
-      '<div class="modal-body">' +
-        '<div class="co-head">' +
-          '<h2>' + (plan ? 'Start ' + esc(plan.name) : 'Checkout') + '</h2>' +
-          '<p>Demo checkout — no card is charged. Connect Paymob to go live.</p>' +
-        '</div>' +
-        (items.length > 1 ? '<div class="co-list">' + rows + '</div>' : rows) +
-        (t.disc ? '<div class="totals" style="margin-bottom:14px"><div class="row save"><span>' + (t.memberRate > t.promoRate ? 'Darsy member discount' : esc(state.promo) + ' discount') + '</span><span>−' + money(t.disc) + '</span></div><div class="row"><span>Total</span><span style="color:var(--ink);font-weight:800">' + money(t.total) + '</span></div></div>' : '') +
-        '<div class="demo-note"><span>⚠</span><span><b>Demo mode.</b> Submit the form and ' +
+    var note = freeOrder
+      ? '<div class="demo-note"><span>✳</span><span><b>Free pack.</b> No payment is taken. ' +
+          (state.cloud && signedIn() ? 'It is saved to your account and appears in your library.' : 'It is added to your library.') +
+        '</span></div>'
+      : '<div class="demo-note"><span>⚠</span><span><b>Demo mode.</b> Submit the form and ' +
           (plan
             ? 'your plan and credits are activated in this browser so you can try the whole flow.'
             : (items.length > 1 ? 'these packs are' : 'this pack is') + ' added to your library so you can try the whole flow.') +
           (state.cloud && signedIn() ? ' Cloud packs are also saved to your account.' : '') +
-        '</span></div>' +
+        '</span></div>';
+
+    var fields = freeOrder ? '' :
+      '<label class="field"><span>Email address</span><input type="email" name="email" required placeholder="you@example.com" autocomplete="email" value="' + esc(preEmail) + '"></label>' +
+      '<label class="field"><span>Your name <em class="field-hint">(printed on your PDFs)</em></span><input type="text" name="name" required placeholder="A. Student" autocomplete="name" value="' + esc(preName) + '"></label>' +
+      '<label class="field"><span>Card number</span><input type="text" name="card" required inputmode="numeric" placeholder="4242 4242 4242 4242" maxlength="19" autocomplete="cc-number"></label>' +
+      '<div class="field-row">' +
+        '<label class="field"><span>Expiry</span><input type="text" name="exp" required placeholder="MM / YY" maxlength="7" autocomplete="cc-exp"></label>' +
+        '<label class="field"><span>CVC</span><input type="text" name="cvc" required inputmode="numeric" placeholder="123" maxlength="4" autocomplete="cc-csc"></label>' +
+      '</div>';
+
+    openModal('' +
+      '<div class="modal-body">' +
+        '<div class="co-head">' +
+          '<h2>' + (plan ? 'Start ' + esc(plan.name) : freeOrder ? 'Get it free' : 'Checkout') + '</h2>' +
+          '<p>' + (freeOrder ? 'No card needed. It is added to your library and stays yours.' : 'Demo checkout — no card is charged. Connect Paymob to go live.') + '</p>' +
+        '</div>' +
+        (items.length > 1 ? '<div class="co-list">' + rows + '</div>' : rows) +
+        (t.disc ? '<div class="totals" style="margin-bottom:14px"><div class="row save"><span>' + (t.memberRate > t.promoRate ? 'Darsy member discount' : esc(state.promo) + ' discount') + '</span><span>−' + money(t.disc) + '</span></div><div class="row"><span>Total</span><span style="color:var(--ink);font-weight:800">' + money(t.total) + '</span></div></div>' : '') +
+        note +
         '<form id="checkout-form" novalidate>' +
-          '<label class="field"><span>Email address</span><input type="email" name="email" required placeholder="you@example.com" autocomplete="email" value="' + esc(preEmail) + '"></label>' +
-          '<label class="field"><span>Your name <em class="field-hint">(printed on your PDFs)</em></span><input type="text" name="name" required placeholder="A. Student" autocomplete="name" value="' + esc(preName) + '"></label>' +
-          '<label class="field"><span>Card number</span><input type="text" name="card" required inputmode="numeric" placeholder="4242 4242 4242 4242" maxlength="19" autocomplete="cc-number"></label>' +
-          '<div class="field-row">' +
-            '<label class="field"><span>Expiry</span><input type="text" name="exp" required placeholder="MM / YY" maxlength="7" autocomplete="cc-exp"></label>' +
-            '<label class="field"><span>CVC</span><input type="text" name="cvc" required inputmode="numeric" placeholder="123" maxlength="4" autocomplete="cc-csc"></label>' +
-          '</div>' +
-          '<button class="btn btn-primary btn-block" type="submit">' + (plan ? 'Start ' + esc(plan.name) + ' · ' : 'Pay ') + money(t.total) + ICON_ARROW + '</button>' +
-          '<p class="secure">🔒 Encrypted · Paymob when live · one student, files stamped with your name</p>' +
+          fields +
+          '<button class="btn btn-primary btn-block" type="submit">' +
+            (plan ? 'Start ' + esc(plan.name) + ' · ' : freeOrder ? 'Add to my library' : 'Pay ') + (plan || freeOrder ? '' : money(t.total)) + ICON_ARROW +
+          '</button>' +
+          '<p class="secure">' + (freeOrder ? '🔒 No payment details needed · personal licence' : '🔒 Encrypted · Paymob when live · one student, files stamped with your name') + '</p>' +
         '</form>' +
       '</div>');
 
     var form = $('#checkout-form');
     var cardInput = form.querySelector('[name=card]');
-    cardInput.addEventListener('input', function () {
+    if (cardInput) cardInput.addEventListener('input', function () {
       var v = this.value.replace(/\D/g, '').slice(0, 16);
       this.value = v.replace(/(.{4})/g, '$1 ').trim();
     });
     var expInput = form.querySelector('[name=exp]');
-    expInput.addEventListener('input', function () {
+    if (expInput) expInput.addEventListener('input', function () {
       var v = this.value.replace(/\D/g, '').slice(0, 4);
       this.value = v.length > 2 ? v.slice(0, 2) + ' / ' + v.slice(2) : v;
     });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!form.checkValidity()) { form.reportValidity(); return; }
+      if (!freeOrder && !form.checkValidity()) { form.reportValidity(); return; }
+      var nameEl = form.querySelector('[name=name]');
+      var emailEl = form.querySelector('[name=email]');
       completeOrder(items, plan, {
-        name: form.querySelector('[name=name]').value.trim(),
-        email: form.querySelector('[name=email]').value.trim()
+        name: nameEl ? nameEl.value.trim() : preName,
+        email: emailEl ? emailEl.value.trim() : preEmail
       });
     });
   }
@@ -1296,16 +1330,17 @@
       return;
     }
 
+    var freeOrder = allFree(items);
     items.forEach(function (p) {
       if (isOwned(p.id)) return;
       if (p.cloud && signedIn()) {
         state.cloudOwned.push(p.id);
         state.cloudPurchased.push(p.id);
-        window.DarsyCloud.grantEntitlement(p.id, 'demo').catch(function (err) {
+        window.DarsyCloud.grantEntitlement(p.id, isFreePack(p) ? 'free' : 'demo').catch(function (err) {
           state.cloudOwned = state.cloudOwned.filter(function (id) { return id !== p.id; });
           state.cloudPurchased = state.cloudPurchased.filter(function (id) { return id !== p.id; });
           refreshAll();
-          toast(err && err.message ? err.message : 'Could not save this purchase to your account');
+          toast(err && err.message ? err.message : 'Could not save this pack to your account');
         });
       } else {
         state.owned.push(p.id);
@@ -1325,11 +1360,11 @@
           '<div class="tick">' +
             '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>' +
           '</div>' +
-          '<h2>' + (items.length > 1 ? 'You own them.' : 'You own it.') + '</h2>' +
+          '<h2>' + (freeOrder ? (items.length > 1 ? 'They’re yours.' : 'It’s yours.') : (items.length > 1 ? 'You own them.' : 'You own it.')) + '</h2>' +
           '<p>' + (items.length > 1
             ? '<b>' + items.length + ' packs</b> are now in your library.'
             : '<b>' + esc(items[0].title) + '</b> is now in your library.') +
-            '<br>Download the files or start the lessons whenever you like.</p>' +
+            '<br>' + (freeOrder ? 'No payment was taken. ' : '') + 'Download the files or start the lessons whenever you like.</p>' +
           '<div class="actions">' +
             '<a class="btn btn-primary btn-block" href="#/library" data-close>Go to library' + ICON_ARROW + '</a>' +
             (items.length === 1 && items[0].type === 'video'

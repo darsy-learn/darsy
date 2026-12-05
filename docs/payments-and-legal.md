@@ -99,7 +99,7 @@ The webhook URL must be public HTTPS, e.g.
 | Plan | Price | Credits / month | Discount | Perks |
 | --- | ---: | ---: | ---: | --- |
 | Darsy Plus | E£99 | 1 | 10% | Member samples, announcements |
-| Darsy Master | E£199 | 3 | 20% | Video lessons while subscribed, early access |
+| Darsy Pro | E£199 | 3 | 20% | Video lessons while subscribed, early access |
 | Darsy Ultimate | E£349 | 5 | 30% | Video, early access, priority support, 1 topic request/month |
 
 Chosen rules (state these on the site):
@@ -107,12 +107,12 @@ Chosen rules (state these on the site):
 - **1 credit = 1 single pack; a bundle costs 2 credits.**
 - **Rollover:** unused credits last until the end of the **following** month
   (one month of rollover), and the balance is capped at **2× the monthly
-  allowance** (Plus 2, Master 6, Ultimate 10).
+  allowance** (Plus 2, Pro 6, Ultimate 10).
 - **Claimed/bought packs stay owned forever**, even after the plan ends.
 - **Failed payment:** 3-day grace, then `expired`.
 - **At expiry:** unused credits lapse, perks stop, owned packs and history stay.
 - **Cancellation:** access continues until the paid period ends.
-- **Video lessons** are available while a Master/Ultimate subscription is active.
+- **Video lessons** are available while a Pro/Ultimate subscription is active.
 
 ## 6. Egyptian legal checklist
 

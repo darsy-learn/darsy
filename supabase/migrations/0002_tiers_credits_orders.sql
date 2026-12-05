@@ -32,7 +32,7 @@ insert into public.plans
   (id, name, price_egp, credits_per_month, discount_pct, videos, priority_support, topic_requests_per_month, active, sort_order)
 values
   ('plus',     'Darsy Plus',     99, 1, 10, false, false, 0, true, 1),
-  ('master',   'Darsy Master',  199, 3, 20, true,  false, 0, true, 2),
+  ('pro',      'Darsy Pro',     199, 3, 20, true,  false, 0, true, 2),
   ('ultimate', 'Darsy Ultimate',349, 5, 30, true,  true,  1, true, 3)
 on conflict (id) do update set
   name = excluded.name,
