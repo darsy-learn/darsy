@@ -271,6 +271,8 @@ All serve this folder with no build configuration. Add the deployed origin to Su
 
 Students expect Visa, Mastercard, **Meeza**, **InstaPay** and sometimes Vodafone Cash. **Paymob** is the practical primary choice for an Egyptian business; **Fawry** is a useful fallback. Stripe can work for some entities but is not the default assumption for local Meeza/InstaPay acceptance.
 
+> **Do not build a card form in this site.** Card details must be entered on Paymob's hosted checkout. Settlement goes to the business bank account registered with Paymob — not to a personal Telda wallet. Full architecture, Telda/PayPal limits, the 3-tier credit rules and the Egyptian legal checklist are in [`docs/payments-and-legal.md`](docs/payments-and-legal.md). The proposed database migration is in `supabase/migrations/0002_tiers_credits_orders.sql` (not applied yet).
+
 Integration shape:
 
 1. Create a Paymob/Fawry merchant account and complete KYC.
