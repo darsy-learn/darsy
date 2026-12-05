@@ -1,0 +1,17 @@
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temp files
+*.log
+*.tmp
+
+# Local secrets — never commit service-role keys or .env files
+.env
+.env.*
+!.env.example
+
+# Editor folders
+.vscode/
+.idea/

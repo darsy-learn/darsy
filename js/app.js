@@ -2209,16 +2209,50 @@
       }
     });
 
-    // newsletter
+    // newsletter — delivered to the Darsy inbox through FormSubmit, the same
+    // activated endpoint the contact form uses. The local copy is only a
+    // fallback so a returning visitor still sees they signed up.
     var news = $('#newsletter');
     if (news) news.addEventListener('submit', function (e) {
       e.preventDefault();
-      var email = $('#news-email').value.trim();
+      var input = $('#news-email');
+      var msg = $('#news-msg');
+      var submit = news.querySelector('button[type=submit]');
+      var email = (input.value || '').trim();
       if (!email) return;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        msg.textContent = 'That email doesn’t look right — check it and try again.';
+        input.focus();
+        return;
+      }
+
       store.set('newsletter', email);
-      $('#news-msg').textContent = 'You’re on the list — thank you.';
-      news.reset();
-      toast('Subscribed');
+      submit.disabled = true;
+      msg.textContent = 'Joining the list…';
+
+      fetch('https://formsubmit.co/ajax/bc8c1180a40915ca06068bd0c0eb3ad1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          email: email,
+          _subject: '[Darsy] Newsletter signup',
+          _template: 'table',
+          _replyto: email,
+          source: 'Website footer — get notified'
+        })
+      }).then(function (res) {
+        if (!res.ok) throw new Error('Could not subscribe right now');
+        return res.json();
+      }).then(function () {
+        news.reset();
+        msg.textContent = 'You’re on the list — thank you.';
+        toast('Subscribed');
+      }).catch(function () {
+        msg.textContent = 'Could not save that just now — email darsy.learn@hotmail.com and we’ll add you.';
+        toast('Could not subscribe');
+      }).then(function () {
+        submit.disabled = false;
+      });
     });
 
     // footer domain

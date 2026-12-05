@@ -233,6 +233,23 @@ Measured with a 90-step scroll trace in the local preview: no long tasks were ra
 
 ---
 
+## Newsletter & contact
+
+Both forms post to the same activated FormSubmit endpoint, so everything lands in **darsy.learn@hotmail.com**:
+
+| Form | Where | Subject line |
+| --- | --- | --- |
+| “Get notified” / footer email | every page footer | `[Darsy] Newsletter signup` |
+| Contact & teacher application | Contact modal | `[Darsy] <topic>` |
+
+The footer form also stores the address in `localStorage` as a courtesy, but the inbox is the source of truth. If FormSubmit ever asks for activation, click the link in the first email it sends.
+
+FormSubmit can only send from its own address (with **Reply-To** set to the subscriber). It cannot send “from” `@hotmail.com` because Hotmail/Outlook DMARC rejects spoofed senders. When you want proper branded broadcasts, move the list to Brevo, Buttondown or Mailchimp and export the addresses FormSubmit has collected.
+
+Collecting addresses is not the same as sending a campaign: nothing is broadcast automatically yet.
+
+---
+
 ## Going live (the short version)
 
 ### 1. Domain

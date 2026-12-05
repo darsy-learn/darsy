@@ -711,6 +711,8 @@ details[open] .plus::after { transform: rotate(90deg); opacity: 0; }
   transition: transform .2s;
 }
 .newsletter button:hover { transform: translateX(2px); }
+.newsletter button:disabled { opacity: .55; cursor: progress; transform: none; }
+.newsletter input:disabled { opacity: .7; }
 
 .footer-col { display: flex; flex-direction: column; gap: 9px; }
 .footer-col h3, .footer-col h4 { color: #F4FFF9; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 6px; }
