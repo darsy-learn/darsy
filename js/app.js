@@ -2243,7 +2243,10 @@
       }).then(function (res) {
         if (!res.ok) throw new Error('Could not subscribe right now');
         return res.json();
-      }).then(function () {
+      }).then(function (data) {
+        // FormSubmit answers 200 with success:"false" when it rejects a form,
+        // so only treat an explicit success as subscribed.
+        if (!data || String(data.success) !== 'true') throw new Error('Could not subscribe');
         news.reset();
         msg.textContent = 'You’re on the list — thank you.';
         toast('Subscribed');
