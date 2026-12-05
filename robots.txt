@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://darsy-learn.github.io/darsy/sitemap.xml
