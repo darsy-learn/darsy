@@ -1,6 +1,6 @@
 /* ==========================================================================
    Darsy — catalogue + plans
-   Prices are in EGP. Keep single packs between E£50 and E£100.
+   Prices are in EGP. Keep paid single packs between E£50 and E£100; free samples are E£0.
 
    The real shop starts EMPTY on purpose. Publish your real packs from the
    Studio (footer → Studio), or connect your database in js/app.js later.

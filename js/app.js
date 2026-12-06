@@ -150,7 +150,7 @@
     var rules = window.PLUS_RULES || {};
     return p && p.type === 'bundle' ? (rules.bundleCredits || 2) : 1;
   }
-  function isFreePack(p) { return !!(p && !(Number(p.price) > 0)); }
+  function isFreePack(p) { return !!(p && Number(p.price) === 0); }
   function allFree(items) {
     return !!(items && items.length) && items.every(isFreePack);
   }
@@ -1154,11 +1154,10 @@
 
     var t = cartTotals();
     var freeCart = allFree(items);
-    var promoHtml = freeCart ? '' : t.rate
+    var promoHtml = freeCart ? '' : (t.rate
       ? '<div class="promo-ok"><span>Code ' + esc(state.promo) + ' — ' + Math.round(t.rate * 100) + '% off</span><button type="button" data-clear-promo>Remove</button></div>'
       : '<form class="promo" id="promo-form"><input id="promo-input" type="text" placeholder="Promo code" autocomplete="off" aria-label="Promo code"><button type="submit">Apply</button></form>' +
-        (state.promoError ? '<p class="promo-err" id="promo-err">' + esc(state.promoError) + '</p>' : '');
-
+        (state.promoError ? '<p class="promo-err" id="promo-err">' + esc(state.promoError) + '</p>' : ''));
     foot.innerHTML =
       promoHtml +
       '<div class="totals">' +
@@ -1230,7 +1229,7 @@
         }).join('');
 
     var note = freeOrder
-      ? '<div class="demo-note"><span>✳</span><span><b>Free pack.</b> No payment is taken. ' +
+      ? '<div class="free-note"><span>✳</span><span><b>Free pack.</b> No payment is taken. ' +
           (state.cloud && signedIn() ? 'It is saved to your account and appears in your library.' : 'It is added to your library.') +
         '</span></div>'
       : '<div class="demo-note"><span>⚠</span><span><b>Demo mode.</b> Submit the form and ' +
