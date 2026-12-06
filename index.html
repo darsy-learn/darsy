@@ -10,6 +10,12 @@
 <link rel="canonical" href="https://darsy-learn.github.io/darsy/">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#0C3B2A">
+<meta name="application-name" content="Darsy">
+<link rel="manifest" href="site.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230C3B2A'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='38' fill='%23DFF7E9' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
 <meta property="og:title" content="Darsy — exam notes for Egyptian students">
 <meta property="og:description" content="Notes and lessons from teachers who know the syllabus. Packs from E£50, or monthly pack credits with Darsy plans.">
 <meta property="og:type" content="website">
@@ -29,13 +35,11 @@
   "@type": "EducationalOrganization",
   "name": "Darsy",
   "url": "https://darsy-learn.github.io/darsy/",
-  "logo": "https://darsy-learn.github.io/darsy/og-image.png",
+  "logo": "https://darsy-learn.github.io/darsy/assets/icon-512.png",
   "description": "Exam-ready notes and video lessons from Egyptian teachers for IGCSE, Edexcel, Cambridge and A-Level students.",
   "areaServed": "EG"
 }
 </script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230C3B2A'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='38' fill='%23DFF7E9' text-anchor='middle'%3E*%3C/text%3E%3C/svg%3E">
-
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -104,17 +108,17 @@
       <p class="lede">Clear, exam-focused packs from teachers who know the syllabus — languages, maths, sciences and more. Packs from <b>E£50</b>, or monthly pack credits with <b>Darsy plans</b>.</p>
 
       <div class="hero-actions">
-        <a class="btn btn-primary" href="#/shop">Shop packs
+        <a class="btn btn-primary" id="hero-primary" href="#/shop">Shop packs
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </a>
-        <a class="btn btn-ghost" href="#sample">See a sample page</a>
+        <a class="btn btn-ghost" id="hero-secondary" href="#sample">See a sample page</a>
       </div>
 
       <div class="hero-chips" aria-label="What Darsy covers">
         <span>Maths</span>
         <span>Sciences</span>
         <span>Languages</span>
-        <span class="price-chip">From E£50</span>
+        <span class="price-chip" id="hero-price-chip">From E£50</span>
       </div>
     </div>
 
@@ -166,14 +170,29 @@
   <section class="section wrap">
     <div class="section-head">
       <div>
-        <span class="eyebrow">The packs</span>
-        <h2>Start with a <em>favourite</em>.</h2>
+        <span class="eyebrow" id="featured-eyebrow">The packs</span>
+        <h2 id="featured-title">Start with a <em>favourite</em>.</h2>
       </div>
-      <a class="link-arrow" href="#/shop">All packs
+      <a class="link-arrow" href="#/shop" id="featured-cta">All packs
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </a>
     </div>
     <div class="grid grid-3" id="featured-grid"></div>
+  </section>
+
+  <!-- roadmap -->
+  <section class="section wrap roadmap-section" id="roadmap">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">What’s next</span>
+        <h2>Written in the open.<br><em>No mystery drops.</em></h2>
+      </div>
+      <button class="link-arrow" type="button" data-request-pack>Request a pack
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+    <div class="roadmap" id="roadmap-grid"></div>
+    <p class="roadmap-note">No dates we can’t keep. When a pack is finished, it appears in the shop — and the launch list hears first.</p>
   </section>
 
   <!-- plus teaser -->
@@ -399,13 +418,13 @@
   <section class="wrap">
     <div class="cta">
       <div class="cta-glow" aria-hidden="true"></div>
-      <span class="eyebrow light">Start small</span>
-      <h2>Pick one pack.<br><em>Keep it forever.</em></h2>
-      <p>From E£50 — less than a delivery, worth a whole term of guessing.</p>
-      <a class="btn btn-cream" href="#/shop">Shop packs
+      <span class="eyebrow light" id="cta-eyebrow">Start small</span>
+      <h2 id="cta-title">Pick one pack.<br><em>Keep it forever.</em></h2>
+      <p id="cta-copy">From E£50 — less than a delivery, worth a whole term of guessing.</p>
+      <a class="btn btn-cream" href="#/shop" id="cta-primary">Shop packs
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </a>
-      <a class="cta-link" href="#/plus">Or get monthly pack credits with Darsy plans →</a>
+      <a class="cta-link" href="#/plus" id="cta-secondary">Or get monthly pack credits with Darsy plans →</a>
     </div>
   </section>
 </section>
@@ -429,7 +448,7 @@
     <div class="chips subject-chips" id="subject-filters" role="group" aria-label="Filter by subject"></div>
   </div>
 
-  <div class="shop-bar">
+  <div class="shop-bar" id="shop-bar">
     <div class="chips" id="shop-filters" role="group" aria-label="Filter packs">
       <button type="button" class="chip on" data-filter="all">All</button>
       <button type="button" class="chip" data-filter="notes">PDF notes</button>
@@ -599,6 +618,7 @@
         <button type="submit" aria-label="Subscribe">→</button>
       </form>
       <p class="tiny" id="news-msg">One short email a month. No noise.</p>
+      <p class="tiny footer-minor">Under 16? Ask a parent or guardian before you sign up or buy.</p>
     </div>
 
     <div class="footer-col">
@@ -612,6 +632,7 @@
     <div class="footer-col">
       <h3>Help</h3>
       <a href="#faq">FAQ</a>
+      <button type="button" class="link-btn" data-request-pack>Request a pack</button>
       <button type="button" class="link-btn" data-contact="General">Contact</button>
       <a href="#/about">About</a>
       <button type="button" class="link-btn" data-open-studio>Studio</button>
@@ -620,10 +641,10 @@
 
     <div class="footer-col">
       <h3>Legal</h3>
-      <button type="button" class="link-btn" data-legal>Terms</button>
-      <button type="button" class="link-btn" data-legal>Privacy</button>
-      <button type="button" class="link-btn" data-legal>Refunds</button>
-      <button type="button" class="link-btn" data-legal>Licence</button>
+      <a href="legal.html#terms">Terms</a>
+      <a href="legal.html#privacy">Privacy</a>
+      <a href="legal.html#refunds">Refunds</a>
+      <a href="legal.html#licence">Licence</a>
     </div>
   </div>
 

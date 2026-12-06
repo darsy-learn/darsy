@@ -131,6 +131,34 @@ window.PLUS_RULES = {
   graceDays: 3
 };
 
+/* Owner test uploads that must never appear in the public shop.
+   Remove an ID here after the product is deleted in Supabase. */
+window.DARSY_HIDDEN_PRODUCT_IDS = [
+  'ce864aef-bcc0-4de3-925e-98e5b21c938f'
+];
+
+/* Honest, no-fake-SKU roadmap. These are subject plans, not products for sale. */
+window.DARSY_ROADMAP = [
+  {
+    subject: 'German',
+    title: 'More grammar packs',
+    status: 'In progress',
+    note: 'Articles, cases and sentence structure — written against past papers.'
+  },
+  {
+    subject: 'Maths',
+    title: 'Exam-question packs',
+    status: 'Planned',
+    note: 'Worked solutions and the traps that quietly cost marks.'
+  },
+  {
+    subject: 'Sciences',
+    title: 'Physics & chemistry notes',
+    status: 'Planned',
+    note: 'Diagrams, definitions and retrieval questions for the British system.'
+  }
+];
+
 window.PLUS_PLANS = [
   {
     id: 'plus',

@@ -63,7 +63,8 @@
     profiles: [],
     lastUserId: null,
     authMode: 'signin',
-    studioTab: 'packs'
+    studioTab: 'packs',
+    pendingFree: null
   };
 
   /* ------------------------------ helpers ----------------------------- */
@@ -154,6 +155,9 @@
   function allFree(items) {
     return !!(items && items.length) && items.every(isFreePack);
   }
+  function isHiddenProduct(id) {
+    return (window.DARSY_HIDDEN_PRODUCT_IDS || []).indexOf(id) !== -1;
+  }
 
   var toastTimer;
   function toast(msg) {
@@ -163,6 +167,15 @@
     t.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+
+  /* Provider-agnostic event seam. Silent until an analytics layer is added. */
+  function track(name, props) {
+    try {
+      var data = props || {};
+      if (typeof window.darsyTrack === 'function') { window.darsyTrack(name, data); return; }
+      if (Array.isArray(window.dataLayer)) window.dataLayer.push({ event: name, data: data });
+    } catch (e) {}
   }
 
   /* ------------------------------ accounts ---------------------------- */
@@ -185,14 +198,17 @@
     }
     state.authMode = mode === 'signup' ? 'signup' : 'signin';
     var signup = state.authMode === 'signup';
+    var freeGate = /free pack/i.test(message || '');
     openModal('' +
       '<div class="modal-body auth-modal">' +
-        '<span class="eyebrow">' + (signup ? 'Join Darsy' : 'Welcome back') + '</span>' +
-        '<h2>' + (signup ? 'Create your account' : 'Sign in') + '</h2>' +
-        '<p class="auth-sub">' + (signup
-          ? 'One account keeps your packs, downloads and teacher access together.'
-          : 'Your packs, downloads and teacher tools are waiting.') + '</p>' +
-        (message ? '<div class="auth-message">' + esc(message) + '</div>' : '') +
+        '<span class="eyebrow">' + (freeGate ? 'Your free pack' : signup ? 'Join Darsy' : 'Welcome back') + '</span>' +
+        '<h2>' + (freeGate ? 'Save it to your library' : signup ? 'Create your account' : 'Sign in') + '</h2>' +
+        '<p class="auth-sub">' + (freeGate
+          ? 'Create a free account or sign in and this pack stays yours — no card, no payment.'
+          : signup
+            ? 'One account keeps your packs, downloads and teacher access together.'
+            : 'Your packs, downloads and teacher tools are waiting.') + '</p>' +
+        (message && !freeGate ? '<div class="auth-message">' + esc(message) + '</div>' : '') +
         '<div class="auth-tabs">' +
           '<button type="button" class="' + (signup ? '' : 'on') + '" data-auth-mode="signin">Sign in</button>' +
           '<button type="button" class="' + (signup ? 'on' : '') + '" data-auth-mode="signup">Create account</button>' +
@@ -204,9 +220,12 @@
           '<div class="auth-error" id="auth-error" role="alert"></div>' +
           '<button class="btn btn-primary btn-block" type="submit">' + (signup ? 'Create account' : 'Sign in') + ICON_ARROW + '</button>' +
         '</form>' +
-        '<p class="auth-fine">' + (signup
-          ? 'By creating an account you agree to the personal-use licence. One account per student.'
-          : 'Teacher access is granted by the Darsy owner after you sign in.') + '</p>' +
+        '<p class="auth-fine">' + (freeGate
+          ? 'No card details are needed. One account per student.'
+          : signup
+            ? 'By creating an account you agree to the personal-use licence. One account per student.'
+            : 'Teacher access is granted by the Darsy owner after you sign in.') + '</p>' +
+        (signup ? '<p class="auth-fine auth-minor">Under 16? Ask a parent or guardian before creating an account.</p>' : '') +
       '</div>');
 
     var form = $('#auth-form');
@@ -233,6 +252,12 @@
         return applySession(session).then(function () {
           return loadCatalogue();
         }).then(function () {
+          var pending = state.pendingFree;
+          state.pendingFree = null;
+          if (pending && pending.length) {
+            var pendingItems = pending.map(byId).filter(Boolean);
+            if (pendingItems.length) { completeOrder(pendingItems, null, null); return; }
+          }
           closeModal();
           var role = state.profile && state.profile.role;
           toast(role === 'admin' ? 'You’re signed in as the owner' : 'Signed in — welcome back');
@@ -355,6 +380,157 @@
     });
   }
 
+  /* Shared FormSubmit helper so every signup path behaves the same. */
+  function subscribeEmail(email, source, interest) {
+    return fetch('https://formsubmit.co/ajax/bc8c1180a40915ca06068bd0c0eb3ad1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        email: email,
+        interest: interest || 'All subjects',
+        _subject: '[Darsy] Launch list signup',
+        _template: 'table',
+        _replyto: email,
+        source: source || 'Website'
+      })
+    }).then(function (res) {
+      if (!res.ok) throw new Error('Could not join right now');
+      return res.json();
+    }).then(function (data) {
+      if (!data || String(data.success) !== 'true') throw new Error('Could not join');
+      return true;
+    });
+  }
+
+  function openLaunchList(source) {
+    var preEmail = (state.profile && state.profile.email) || (state.user && state.user.email) || (state.buyer && state.buyer.email) || store.get('newsletter', '') || '';
+    var subjects = ['All subjects'].concat(SUBJECTS);
+    track('launch_list_open', { source: source || 'Website' });
+    openModal('' +
+      '<div class="modal-body auth-modal">' +
+        '<span class="eyebrow">Launch list</span>' +
+        '<h2>Next pack first.</h2>' +
+        '<p class="auth-sub">One short email when a new pack is ready. No daily noise, no fake countdowns — and you can leave any time.</p>' +
+        '<form id="launch-form" novalidate>' +
+          '<label class="field"><span>Email address</span><input type="email" name="email" required autocomplete="email" placeholder="you@example.com" value="' + esc(preEmail) + '"></label>' +
+          '<label class="field"><span>What are you studying?</span><select name="interest">' +
+            subjects.map(function (s) { return '<option value="' + esc(s) + '">' + esc(s) + '</option>'; }).join('') +
+          '</select></label>' +
+          '<div class="auth-error" id="launch-error" role="alert"></div>' +
+          '<button class="btn btn-primary btn-block" type="submit">Join the list' + ICON_ARROW + '</button>' +
+        '</form>' +
+        '<p class="auth-fine auth-minor">Under 16? Ask a parent or guardian before joining.</p>' +
+      '</div>');
+
+    var form = $('#launch-form');
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      var email = form.querySelector('[name=email]').value.trim();
+      var interest = form.querySelector('[name=interest]').value;
+      var submit = form.querySelector('button[type=submit]');
+      var errEl = $('#launch-error');
+      errEl.textContent = '';
+      submit.disabled = true;
+      submit.textContent = 'Joining…';
+      subscribeEmail(email, source || 'Launch list', interest).then(function () {
+        store.set('newsletter', email);
+        track('launch_list_join', { interest: interest });
+        openModal('' +
+          '<div class="modal-body">' +
+            '<div class="success">' +
+              '<div class="tick">' + ICON_CHECK + '</div>' +
+              '<h2>You’re on the list.</h2>' +
+              '<p>We’ll email <b>' + esc(email) + '</b> when the next pack is ready. Nothing else.</p>' +
+              '<div class="actions"><button class="btn btn-primary btn-block" type="button" data-close>Done</button></div>' +
+            '</div>' +
+          '</div>');
+      }).catch(function () {
+        errEl.textContent = 'Could not save that just now — email darsy.learn@hotmail.com and we’ll add you.';
+        submit.disabled = false;
+        submit.textContent = 'Join the list';
+      });
+    });
+  }
+
+  function openRequestPack(subject) {
+    var preName = (state.profile && state.profile.full_name) || (state.buyer && state.buyer.name) || '';
+    var preEmail = (state.profile && state.profile.email) || (state.user && state.user.email) || (state.buyer && state.buyer.email) || '';
+    var chosen = SUBJECTS.indexOf(subject) !== -1 ? subject : '';
+    var boards = ['IGCSE', 'Edexcel', 'Cambridge', 'A-Level', 'O-Level', 'Other'];
+    track('request_pack_open', { subject: subject || '' });
+    openModal('' +
+      '<div class="modal-body auth-modal">' +
+        '<span class="eyebrow">Pack request</span>' +
+        '<h2>Tell us what to write next.</h2>' +
+        '<p class="auth-sub">Requests decide the next pack. A subject, a board and the topic you keep losing marks on is enough.</p>' +
+        '<form id="request-form" novalidate>' +
+          '<label class="field"><span>Subject</span><select name="subject">' +
+            SUBJECTS.map(function (s) { return '<option value="' + esc(s) + '"' + (s === chosen ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') +
+          '</select></label>' +
+          '<label class="field"><span>Exam board</span><select name="board">' +
+            boards.map(function (b) { return '<option value="' + esc(b) + '">' + esc(b) + '</option>'; }).join('') +
+          '</select></label>' +
+          '<label class="field"><span>Topic or paper</span><textarea name="topic" rows="3" required placeholder="e.g. German cases after prepositions, or IGCSE trigonometry word problems"></textarea></label>' +
+          '<div class="field-row">' +
+            '<label class="field"><span>Your name <em class="field-hint">(optional)</em></span><input type="text" name="name" autocomplete="name" placeholder="Mariam H." value="' + esc(preName) + '"></label>' +
+            '<label class="field"><span>Email <em class="field-hint">(optional)</em></span><input type="email" name="email" autocomplete="email" placeholder="you@example.com" value="' + esc(preEmail) + '"></label>' +
+          '</div>' +
+          '<div class="auth-error" id="request-error" role="alert"></div>' +
+          '<button class="btn btn-primary btn-block" type="submit">Send request' + ICON_ARROW + '</button>' +
+        '</form>' +
+        '<p class="auth-fine auth-minor">Under 16? Ask a parent or guardian before sending your email.</p>' +
+      '</div>');
+
+    var form = $('#request-form');
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      var payload = {
+        name: form.querySelector('[name=name]').value.trim(),
+        email: form.querySelector('[name=email]').value.trim(),
+        subject: form.querySelector('[name=subject]').value,
+        board: form.querySelector('[name=board]').value,
+        topic: form.querySelector('[name=topic]').value.trim(),
+        _subject: '[Darsy] Pack request — ' + form.querySelector('[name=subject]').value,
+        _template: 'table',
+        source: 'Request a pack'
+      };
+      if (payload.email) payload._replyto = payload.email;
+      var submit = form.querySelector('button[type=submit]');
+      var errEl = $('#request-error');
+      errEl.textContent = '';
+      submit.disabled = true;
+      submit.textContent = 'Sending…';
+      fetch('https://formsubmit.co/ajax/bc8c1180a40915ca06068bd0c0eb3ad1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function (res) {
+        if (!res.ok) throw new Error('Could not send right now');
+        return res.json();
+      }).then(function (data) {
+        if (!data || String(data.success) !== 'true') throw new Error('Could not send');
+        track('request_pack_send', { subject: payload.subject, board: payload.board });
+        openModal('' +
+          '<div class="modal-body">' +
+            '<div class="success">' +
+              '<div class="tick">' + ICON_CHECK + '</div>' +
+              '<h2>Request received.</h2>' +
+              '<p>We’ve noted <b>' + esc(payload.subject) + ' · ' + esc(payload.board) + '</b>. It goes into the next planning round — not a promise, but a real vote.</p>' +
+              '<div class="actions"><button class="btn btn-primary btn-block" type="button" data-close>Done</button></div>' +
+            '</div>' +
+          '</div>');
+      }).catch(function () {
+        errEl.textContent = 'Could not send that just now — email darsy.learn@hotmail.com instead.';
+        submit.disabled = false;
+        submit.textContent = 'Send request';
+      });
+    });
+  }
+
   function loadEntitlements() {
     if (!state.user || !state.cloud) {
       state.cloudOwned = [];
@@ -419,8 +595,9 @@
   function loadCatalogue() {
     if (!state.cloud) return Promise.resolve();
     return window.DarsyCloud.listProducts().then(function (rows) {
-      state.studioProducts = rows;
-      var base = rows.filter(function (p) { return p.published; });
+      var visible = rows.filter(function (p) { return !isHiddenProduct(p.id); });
+      state.studioProducts = isAdmin() ? rows : visible;
+      var base = visible.filter(function (p) { return p.published; });
       if (state.demoMode && isAdmin()) {
         base = base.concat((window.DEMO_PRODUCTS || []).map(function (p) {
           return Object.assign({}, p, { demo: true });
@@ -487,9 +664,11 @@
           '<div class="pcard-kicker"><span>' + esc(p.tag) + '</span>' +
             (owned
               ? '<span class="pcard-level" style="color:var(--emerald)">✓ Owned</span>'
-              : member && rate
-                ? '<span class="pcard-level">✦ ' + Math.round(rate * 100) + '% member price</span>'
-                : '<span class="pcard-level">' + esc(p.level) + '</span>') +
+              : free
+                ? '<span class="pcard-level pcard-free">Free sample</span>'
+                : member && rate
+                  ? '<span class="pcard-level">✦ ' + Math.round(rate * 100) + '% member price</span>'
+                  : '<span class="pcard-level">' + esc(p.level) + '</span>') +
           '</div>' +
           '<h3>' + esc(p.title) + '</h3>' +
           '<p>' + esc(p.blurb) + '</p>' +
@@ -517,18 +696,118 @@
     if (!grid) return;
     var featured = state.products.filter(function (p) { return p.featured; });
     if (!featured.length) featured = state.products.slice(0, 3);
+    var empty = !featured.length;
+    var eyebrow = $('#featured-eyebrow');
+    var title = $('#featured-title');
+    var cta = $('#featured-cta');
+    if (eyebrow) eyebrow.textContent = empty ? 'In the studio' : 'The packs';
+    if (title) title.innerHTML = empty
+      ? 'The first packs are <em>being written</em>.'
+      : 'Start with a <em>favourite</em>.';
+    if (cta) {
+      if (empty) {
+        cta.setAttribute('href', '#roadmap');
+        cta.innerHTML = 'See what’s coming' + ICON_ARROW;
+      } else {
+        cta.setAttribute('href', '#/shop');
+        cta.innerHTML = 'All packs' + ICON_ARROW;
+      }
+    }
     grid.innerHTML = (state.demoMode && isAdmin() ? '<div class="demo-banner" style="grid-column:1/-1;margin:0 0 4px"><b>Preview catalogue.</b> Layout samples only — publish your real packs in the Studio.</div>' : '') +
       (featured.length
         ? featured.map(function (p, i) { return productCard(p, i); }).join('')
-        : '<div class="catalogue-empty">' +
-            '<span class="eyebrow">Catalogue in progress</span>' +
-            '<h3>The first packs are being written.</h3>' +
+        : '<div class="catalogue-empty compact">' +
             '<p>Notes and lessons across the subjects Egyptian students actually sit. Join the list and we’ll send the first one — plus a launch code.</p>' +
             '<div class="catalogue-empty-actions">' +
               '<button class="btn btn-primary" type="button" data-newsletter>Get notified</button>' +
-              '<a class="btn btn-ghost" href="#/plus">See plans</a>' +
+              '<button class="btn btn-ghost" type="button" data-request-pack>Request a pack</button>' +
             '</div>' +
           '</div>');
+    observeReveals();
+  }
+
+  function renderHero() {
+    var primary = $('#hero-primary');
+    var secondary = $('#hero-secondary');
+    var chip = $('#hero-price-chip');
+    if (!primary) return;
+    var free = null;
+    for (var i = 0; i < state.products.length; i++) {
+      var p = state.products[i];
+      if (isFreePack(p) && p.published !== false) { free = p; break; }
+    }
+    if (free) {
+      primary.setAttribute('data-open', free.id);
+      primary.removeAttribute('data-newsletter');
+      primary.href = '#/shop';
+      primary.innerHTML = 'Get the free sample' + ICON_ARROW;
+      if (secondary) { secondary.href = '#/shop'; secondary.textContent = 'Browse all packs'; }
+      if (chip) chip.textContent = 'Free sample + paid packs';
+    } else if (!state.products.length) {
+      primary.removeAttribute('data-open');
+      primary.setAttribute('data-newsletter', '');
+      primary.href = '#/shop';
+      primary.innerHTML = 'Join the launch list' + ICON_ARROW;
+      if (secondary) { secondary.href = '#roadmap'; secondary.textContent = 'See what’s coming'; }
+      if (chip) chip.textContent = 'First packs in progress';
+    } else {
+      primary.removeAttribute('data-open');
+      primary.removeAttribute('data-newsletter');
+      primary.href = '#/shop';
+      primary.innerHTML = 'Shop packs' + ICON_ARROW;
+      if (secondary) { secondary.href = '#sample'; secondary.textContent = 'See a sample page'; }
+      if (chip) chip.textContent = 'From E£50';
+    }
+    syncCta(!!state.products.length);
+  }
+
+  function syncCta(hasPacks) {
+    var eyebrow = $('#cta-eyebrow');
+    var title = $('#cta-title');
+    var copy = $('#cta-copy');
+    var primary = $('#cta-primary');
+    var secondary = $('#cta-secondary');
+    if (!primary) return;
+    if (hasPacks) {
+      if (eyebrow) eyebrow.textContent = 'Start small';
+      if (title) title.innerHTML = 'Pick one pack.<br><em>Keep it forever.</em>';
+      if (copy) copy.textContent = 'From E£50 — less than a delivery, worth a whole term of guessing.';
+      primary.href = '#/shop';
+      primary.removeAttribute('data-newsletter');
+      primary.innerHTML = 'Shop packs' + ICON_ARROW;
+      if (secondary) { secondary.href = '#/plus'; secondary.textContent = 'Or get monthly pack credits with Darsy plans →'; }
+    } else {
+      if (eyebrow) eyebrow.textContent = 'Opening soon';
+      if (title) title.innerHTML = 'Be first in line.<br><em>Get the first pack.</em>';
+      if (copy) copy.textContent = 'Packs are being written now. Join the launch list and we’ll send the first one with a launch code.';
+      primary.href = '#/shop';
+      primary.setAttribute('data-newsletter', '');
+      primary.innerHTML = 'Join the launch list' + ICON_ARROW;
+      if (secondary) { secondary.href = '#roadmap'; secondary.textContent = 'See what’s coming →'; }
+    }
+  }
+
+  function renderRoadmap() {
+    var grid = $('#roadmap-grid');
+    if (!grid) return;
+    var items = window.DARSY_ROADMAP || [];
+    if (!items.length) {
+      grid.innerHTML = '<div class="roadmap-empty"><p>New subjects are being planned. Tell us what you need.</p><button class="btn btn-ghost" type="button" data-request-pack>Request a pack</button></div>';
+      return;
+    }
+    grid.innerHTML = items.map(function (r, i) {
+      var live = String(r.status || '').toLowerCase() === 'in progress';
+      return '' +
+        '<article class="roadmap-card reveal" style="--d:' + (i * 70) + 'ms">' +
+          '<div class="roadmap-top">' +
+            '<span class="roadmap-subj">' + esc(r.subject) + '</span>' +
+            '<span class="roadmap-status' + (live ? ' live' : '') + '">' + esc(r.status) + '</span>' +
+          '</div>' +
+          '<h3>' + esc(r.title) + '</h3>' +
+          '<p>' + esc(r.note) + '</p>' +
+          '<button class="link-arrow" type="button" data-request-pack="' + esc(r.subject) + '">Ask for this' + ICON_ARROW + '</button>' +
+        '</article>';
+    }).join('');
     observeReveals();
   }
 
@@ -561,6 +840,8 @@
       return okType && okSubject && okQ;
     });
     if (!state.products.length) {
+      var bar = $('#shop-bar');
+      if (bar) bar.hidden = true;
       grid.innerHTML = '<div class="catalogue-empty">' +
         '<span class="eyebrow">Catalogue in progress</span>' +
         '<h3>The shop opens with the first real pack.</h3>' +
@@ -571,6 +852,8 @@
         '</div>' +
       '</div>';
     } else {
+      var bar = $('#shop-bar');
+      if (bar) bar.hidden = false;
       grid.innerHTML = list.map(function (p, i) { return productCard(p, i); }).join('');
     }
     var empty = $('#shop-empty');
@@ -834,6 +1117,7 @@
     modalRoot.classList.remove('open');
     modalRoot.innerHTML = '';
     modalOpen = false;
+    state.pendingFree = null;
     if (!cartOpen) document.body.classList.remove('locked');
     if (modalReturnFocus && modalReturnFocus.isConnected) {
       try { modalReturnFocus.focus({ preventScroll: true }); } catch (e) {}
@@ -888,7 +1172,7 @@
           '<li>Print A4 or read on your phone</li>' +
           '<li>Free updates for the life of the pack</li>' +
         '</ul>' +
-        '<p class="buy-meta" style="text-align:left">Your download links are personal. Sharing the file is outside the licence, and Plus access stays tied to your account.</p>' +
+        '<p class="buy-meta" style="text-align:left">Your download links are personal. Sharing the file is outside the licence, and plan access stays tied to your account.</p>' +
       '</div>';
   }
 
@@ -1198,11 +1482,13 @@
     var items = plan ? [] : cartItems();
     if (!plan && !items.length) { toast('Your cart is empty'); return; }
     var freeOrder = !plan && allFree(items);
+    track('checkout_open', { free: freeOrder, items: items.length, plan: plan ? plan.id : '' });
     if (state.cloud && !CONFIG.allowDemoCheckout && !freeOrder) {
       toast('Online payments are being connected — checkout opens at launch');
       return;
     }
     if (state.cloud && !signedIn()) {
+      state.pendingFree = freeOrder ? items.map(function (p) { return p.id; }) : null;
       openAuth('signin', freeOrder
         ? 'Sign in so this free pack is saved to your account and your library.'
         : 'Sign in first — your purchase is saved to your account and your library.');
@@ -1230,7 +1516,8 @@
 
     var note = freeOrder
       ? '<div class="free-note"><span>✳</span><span><b>Free pack.</b> No payment is taken. ' +
-          (state.cloud && signedIn() ? 'It is saved to your account and appears in your library.' : 'It is added to your library.') +
+          (state.cloud && signedIn() ? 'It is saved to your account and appears in your library. ' : 'It is added to your library. ') +
+          '<span class="minor-inline">Under 16? Ask a parent or guardian first.</span>' +
         '</span></div>'
       : '<div class="demo-note"><span>⚠</span><span><b>Demo mode.</b> Submit the form and ' +
           (plan
@@ -1310,6 +1597,7 @@
       activatePlus(plan);
       refreshAll();
       syncPlusAccess();
+      track('plan_start', { plan: plan.id, credits: plan.credits || 0 });
       openModal('' +
         '<div class="modal-body">' +
           '<div class="success">' +
@@ -1352,6 +1640,11 @@
     store.set('promo', '');
     updateBadge();
     refreshAll();
+    track(freeOrder ? 'free_claim' : 'checkout_complete', { items: items.length });
+
+    var shareText = freeOrder
+      ? 'I just got a free Darsy sample' + (items.length === 1 ? ' — ' + items[0].title : '') + '. Grab yours: https://darsy-learn.github.io/darsy/'
+      : '';
 
     openModal('' +
       '<div class="modal-body">' +
@@ -1370,6 +1663,10 @@
               ? '<button class="btn btn-ghost btn-block" type="button" data-play="' + esc(items[0].id) + '">' + ICON_PLAY + ' Watch the lesson</button>' : '') +
             (items.length === 1 && items[0].type !== 'video'
               ? '<button class="btn btn-ghost btn-block" type="button" data-download="' + esc(items[0].id) + '">' + ICON_DOWN + ' Download the PDF</button>' : '') +
+            (freeOrder
+              ? '<a class="btn btn-ghost btn-block" href="https://wa.me/?text=' + encodeURIComponent(shareText) + '" target="_blank" rel="noopener" data-share="whatsapp">Share on WhatsApp</a>' +
+                '<button class="btn btn-ghost btn-block" type="button" data-launch-list>Get the next pack first</button>'
+              : '') +
           '</div>' +
         '</div>' +
       '</div>');
@@ -1755,24 +2052,6 @@
     }
   }
 
-  /* ------------------------------ legal ------------------------------- */
-  function openLegal(which) {
-    var bodies = {
-      'Terms': 'These terms cover purchases of digital notes and video lessons from Darsy. Each pack is licensed to one student for personal study. Redistribution, resale, sharing download links or uploading to shared drives is not permitted. Prices are in Egyptian pounds (EGP). Darsy Plus is a recurring plan for one student and renews until cancelled.',
-      'Privacy': 'We collect the name and email address you give at checkout so we can deliver your files, stamp them with your licence and support you. Payment details are handled by our payment processor and never touch our servers. You can ask us to delete your data at any time by emailing darsy.learn@hotmail.com.',
-      'Refunds': 'If a pack is not what you expected, email us within 14 days of purchase and we will refund it. Because files are delivered instantly and stamped with your name, refunds after download are at our discretion.',
-      'Licence': 'Personal licence: one buyer, unlimited personal devices, printing for your own study. PDFs are watermarked with the buyer’s name and links are personal. Classroom and school use requires a separate licence — contact darsy.learn@hotmail.com.'
-    };
-    var text = bodies[which] || bodies['Terms'];
-    openModal('' +
-      '<div class="modal-body">' +
-        '<span class="eyebrow">Legal</span>' +
-        '<h2 style="font-size:26px;margin:8px 0 14px">' + esc(which) + '</h2>' +
-        '<p style="font-size:13.5px;line-height:1.75;color:var(--muted)">' + esc(text) + '</p>' +
-        '<p style="font-size:10.5px;color:var(--muted);margin-top:18px">Last updated December 2026 · Questions? Email darsy.learn@hotmail.com.</p>' +
-      '</div>');
-  }
-
   /* ------------------------------ quiz -------------------------------- */
   var QUIZ = [
     { n: 'Tisch', a: 'der', why: 'der Tisch — masculine. Learn the article as part of the word: der Tisch, den Tisch, am Tisch.' },
@@ -2038,7 +2317,9 @@
 
   /* ------------------------------ boot -------------------------------- */
   function refreshAll() {
+    renderHero();
     renderFeatured();
+    renderRoadmap();
     renderShop();
     renderLibrary();
     renderPlus();
@@ -2049,7 +2330,9 @@
 
   function init() {
     var stored = store.get('products-v3', null);
-    state.products = (stored === null ? (window.SEED_PRODUCTS || []) : stored).slice();
+    state.products = (stored === null ? (window.SEED_PRODUCTS || []) : stored).filter(function (p) {
+      return !isHiddenProduct(p.id);
+    }).slice();
     state.demoMode = !!store.get('demoMode', false);
     // Local mode can prune immediately. Cloud mode waits for the catalogue so
     // a cart containing cloud UUIDs is not wiped on boot.
@@ -2174,7 +2457,7 @@
       }
 
       var open = t.closest('[data-open]');
-      if (open) { openProduct(open.getAttribute('data-open')); return; }
+      if (open) { if (open.tagName === 'A') e.preventDefault(); openProduct(open.getAttribute('data-open')); return; }
 
       var add = t.closest('[data-add]');
       if (add) {
@@ -2226,8 +2509,10 @@
             if (!safeUrl) { toast('Invalid pack URL'); return; }
             window.open(safeUrl, '_blank', 'noopener,noreferrer');
             toast('Opening your pack');
-          } else {
+          } else if (state.demoMode) {
             downloadPdf(dp);
+          } else {
+            toast('This pack’s file isn’t attached yet — email darsy.learn@hotmail.com and we’ll fix it.');
           }
         }
         return;
@@ -2240,7 +2525,8 @@
         var pp = byId(pid);
         var safePlayUrl = pp && pp.videoUrl ? safeHttpUrl(pp.videoUrl) : '';
         if (safePlayUrl) window.open(safePlayUrl, '_blank', 'noopener,noreferrer');
-        else openPlayer(pid);
+        else if (state.demoMode) openPlayer(pid);
+        else toast('This lesson isn’t attached yet — email darsy.learn@hotmail.com and we’ll fix it.');
         return;
       }
 
@@ -2303,16 +2589,25 @@
         return;
       }
 
-      var legal = t.closest('[data-legal]');
-      if (legal) { e.preventDefault(); openLegal(legal.textContent.trim()); return; }
+      var requestPack = t.closest('[data-request-pack]');
+      if (requestPack) {
+        e.preventDefault();
+        openRequestPack(requestPack.getAttribute('data-request-pack'));
+        return;
+      }
+
+      if (t.closest('[data-launch-list]')) {
+        e.preventDefault();
+        openLaunchList('Free sample success');
+        return;
+      }
+
+      var shareBtn = t.closest('[data-share]');
+      if (shareBtn) track('share', { channel: shareBtn.getAttribute('data-share') });
 
       if (t.closest('[data-newsletter]')) {
         e.preventDefault();
-        var input = $('#news-email');
-        if (input) {
-          input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          setTimeout(function () { try { input.focus({ preventScroll: true }); } catch (err) {} }, 420);
-        }
+        openLaunchList('Inline CTA');
         return;
       }
     });
@@ -2357,25 +2652,10 @@
       submit.disabled = true;
       msg.textContent = 'Joining the list…';
 
-      fetch('https://formsubmit.co/ajax/bc8c1180a40915ca06068bd0c0eb3ad1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({
-          email: email,
-          _subject: '[Darsy] Newsletter signup',
-          _template: 'table',
-          _replyto: email,
-          source: 'Website footer — get notified'
-        })
-      }).then(function (res) {
-        if (!res.ok) throw new Error('Could not subscribe right now');
-        return res.json();
-      }).then(function (data) {
-        // FormSubmit answers 200 with success:"false" when it rejects a form,
-        // so only treat an explicit success as subscribed.
-        if (!data || String(data.success) !== 'true') throw new Error('Could not subscribe');
+      subscribeEmail(email, 'Website footer', 'All subjects').then(function () {
         news.reset();
         msg.textContent = 'You’re on the list — thank you.';
+        track('launch_list_join', { source: 'footer' });
         toast('Subscribed');
       }).catch(function () {
         msg.textContent = 'Could not save that just now — email darsy.learn@hotmail.com and we’ll add you.';
