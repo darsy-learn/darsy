@@ -2,7 +2,7 @@
 
 A multi-subject storefront for selling exam notes and video lessons to Egyptian students. Static HTML/CSS/JS front end, with **Supabase Auth, Postgres, Row Level Security and private file storage** already wired up. Prices are in **EGP**.
 
-Open `index.html` in a browser and the local demo runs. For the full account/teacher flow, use the local server:
+Open `index.html` in a browser and the local preview runs. For the full account/teacher flow, use the local server:
 
 ```powershell
 cd darsy
@@ -22,13 +22,13 @@ Then visit `http://localhost:4321`.
 | **Product modal** | Contents, sample page, how-it-works, add to cart, buy now, and claim-with-credit for members |
 | **Darsy plans** | Plus / Pro / Ultimate credit plans, credit rules, active/cancelled/expired status, cancellation |
 | **Cart drawer** | Multi-item cart, promo code `DARSTUDENT` (10% off), member discount (10/20/30%) |
-| **Checkout** | Demo checkout that activates a plan or grants a pack; requires an account when Supabase is configured |
+| **Checkout** | Pre-launch checkout: activates a plan or grants a pack locally; requires an account when Supabase is configured |
 | **Library** | Purchases and claimed packs synced to the signed-in account; credits banner; signed downloads and video player |
 | **Account** | Email/password sign-up, sign-in, role badge, sign-out |
 | **Studio** | Authenticated teacher/admin dashboard: create packs, upload PDFs to private storage, list/delete own packs |
 | **People & roles** | Admin-only panel: promote students to Teacher, or make another admin, via an RPC |
-| **PDF download** | Cloud files use short-lived signed URLs; local/demo packs generate a real sample PDF stamped with the buyer's name |
-| **Video player** | Demo player with chapters and fake progress |
+| **PDF download** | Cloud files use short-lived signed URLs; local sample packs generate a real sample PDF stamped with the buyer's name |
+| **Video player** | Player UI with chapters; connects to a video provider when video packs ship |
 | **Dark mode** | Persisted per browser |
 | **Motion** | Scroll progress bar, reveal-on-scroll, count-up stats, focus-trapped modals |
 
@@ -102,17 +102,17 @@ Real plans must be granted by a server-verified subscription webhook before laun
 
 ---
 
-## Try the demo
+## Test the owner and teacher flow
 
 1. Open the site and click the account icon → **Create account**. The first account becomes **owner/admin**.
 2. Footer → **Studio**. Publish a pack, attach a PDF (or ZIP), tick **Published**.
 3. Sign out. Create a second account (student). It appears in **Studio → People & roles** for the admin; promote it to **Teacher**.
 4. Sign in as the teacher. The Studio now lets that account publish and delete its own packs. It cannot see the People panel or other teachers' drafts.
-5. Sign in as a student. Open a pack → **Buy now** → use any fake card (`4242 4242 4242 4242`, any future expiry, any CVC). The demo checkout grants an entitlement row and the pack appears in **Library**.
+5. Sign in as a student. Open a pack → **Buy now**. Checkout is not connected to a payment provider yet, so no card is charged; it writes a test entitlement row and the pack appears in **Library**.
 6. Download it: the app requests a signed storage URL, and the file opens. A different student account gets “Object not found” for the same file.
 7. Try the quiz on the home page; your best score is saved per browser.
 
-The local-only path still works without Supabase: cart, Plus, sample PDFs and browser library. Accounts and cloud packs need the Supabase scripts to load.
+The local-only path still works without Supabase: cart, plans, sample PDFs and browser library. Accounts and cloud packs need the Supabase scripts to load.
 
 ---
 
@@ -290,9 +290,9 @@ Integration shape:
 5. On success, write the order + entitlement/credits, then email the receipt and library link.
 6. For plans, store `plan`, `started_at`, `current_period_end`, `cancelled_at`, grant credits per period, and renew via the provider's recurring API or a scheduled job.
 
-Replace the demo submit handler in `completeOrder()` / `openCheckout()` with the hosted-checkout redirect. **Never put secret keys in this folder.** Only publishable/public keys belong in front-end code.
+Replace the placeholder submit handler in `completeOrder()` / `openCheckout()` with the hosted-checkout redirect. **Never put secret keys in this folder.** Only publishable/public keys belong in front-end code.
 
-> The demo checkout never charges a card. Its “Pay” button only writes an entitlement row and local state.
+> Until Paymob is connected, checkout does not charge a card. Its “Pay” button only writes an entitlement row and local state, and only in the owner-only preview path.
 
 ### 4. Video — pick one
 

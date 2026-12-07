@@ -1519,27 +1519,21 @@
           (state.cloud && signedIn() ? 'It is saved to your account and appears in your library. ' : 'It is added to your library. ') +
           '<span class="minor-inline">Under 16? Ask a parent or guardian first.</span>' +
         '</span></div>'
-      : '<div class="demo-note"><span>⚠</span><span><b>Demo mode.</b> Submit the form and ' +
-          (plan
-            ? 'your plan and credits are activated in this browser so you can try the whole flow.'
-            : (items.length > 1 ? 'these packs are' : 'this pack is') + ' added to your library so you can try the whole flow.') +
-          (state.cloud && signedIn() ? ' Cloud packs are also saved to your account.' : '') +
+      : '<div class="demo-note"><span>⚠</span><span><b>Checkout opens at launch.</b> No payment is taken and no card details are requested. ' +
+          'This test order ' + (plan
+            ? 'activates the plan in this browser.'
+            : 'adds ' + (items.length > 1 ? 'these packs' : 'this pack') + ' to your library.') +
         '</span></div>';
 
     var fields = freeOrder ? '' :
       '<label class="field"><span>Email address</span><input type="email" name="email" required placeholder="you@example.com" autocomplete="email" value="' + esc(preEmail) + '"></label>' +
-      '<label class="field"><span>Your name <em class="field-hint">(printed on your PDFs)</em></span><input type="text" name="name" required placeholder="A. Student" autocomplete="name" value="' + esc(preName) + '"></label>' +
-      '<label class="field"><span>Card number</span><input type="text" name="card" required inputmode="numeric" placeholder="4242 4242 4242 4242" maxlength="19" autocomplete="cc-number"></label>' +
-      '<div class="field-row">' +
-        '<label class="field"><span>Expiry</span><input type="text" name="exp" required placeholder="MM / YY" maxlength="7" autocomplete="cc-exp"></label>' +
-        '<label class="field"><span>CVC</span><input type="text" name="cvc" required inputmode="numeric" placeholder="123" maxlength="4" autocomplete="cc-csc"></label>' +
-      '</div>';
+      '<label class="field"><span>Your name <em class="field-hint">(printed on your PDFs)</em></span><input type="text" name="name" required placeholder="A. Student" autocomplete="name" value="' + esc(preName) + '"></label>';
 
     openModal('' +
       '<div class="modal-body">' +
         '<div class="co-head">' +
           '<h2>' + (plan ? 'Start ' + esc(plan.name) : freeOrder ? 'Get it free' : 'Checkout') + '</h2>' +
-          '<p>' + (freeOrder ? 'No card needed. It is added to your library and stays yours.' : 'Demo checkout — no card is charged. Connect Paymob to go live.') + '</p>' +
+          '<p>' + (freeOrder ? 'No card needed. It is added to your library and stays yours.' : 'No card details are requested — online payment opens at launch.') + '</p>' +
         '</div>' +
         (items.length > 1 ? '<div class="co-list">' + rows + '</div>' : rows) +
         (t.disc ? '<div class="totals" style="margin-bottom:14px"><div class="row save"><span>' + (t.memberRate > t.promoRate ? 'Darsy member discount' : esc(state.promo) + ' discount') + '</span><span>−' + money(t.disc) + '</span></div><div class="row"><span>Total</span><span style="color:var(--ink);font-weight:800">' + money(t.total) + '</span></div></div>' : '') +
@@ -1547,23 +1541,13 @@
         '<form id="checkout-form" novalidate>' +
           fields +
           '<button class="btn btn-primary btn-block" type="submit">' +
-            (plan ? 'Start ' + esc(plan.name) + ' · ' : freeOrder ? 'Add to my library' : 'Pay ') + (plan || freeOrder ? '' : money(t.total)) + ICON_ARROW +
+            (plan ? 'Start ' + esc(plan.name) + ' (test)' : freeOrder ? 'Add to my library' : 'Complete test order') + ICON_ARROW +
           '</button>' +
-          '<p class="secure">' + (freeOrder ? '🔒 No payment details needed · personal licence' : '🔒 Encrypted · Paymob when live · one student, files stamped with your name') + '</p>' +
+          '<p class="secure">' + (freeOrder ? '🔒 No payment details needed · personal licence' : '🔒 No card fields · nothing is charged') + '</p>' +
         '</form>' +
       '</div>');
 
     var form = $('#checkout-form');
-    var cardInput = form.querySelector('[name=card]');
-    if (cardInput) cardInput.addEventListener('input', function () {
-      var v = this.value.replace(/\D/g, '').slice(0, 16);
-      this.value = v.replace(/(.{4})/g, '$1 ').trim();
-    });
-    var expInput = form.querySelector('[name=exp]');
-    if (expInput) expInput.addEventListener('input', function () {
-      var v = this.value.replace(/\D/g, '').slice(0, 4);
-      this.value = v.length > 2 ? v.slice(0, 2) + ' / ' + v.slice(2) : v;
-    });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (!freeOrder && !form.checkValidity()) { form.reportValidity(); return; }
