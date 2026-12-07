@@ -731,6 +731,19 @@
     var secondary = $('#hero-secondary');
     var chip = $('#hero-price-chip');
     if (!primary) return;
+    var navCta = $('#nav-cta');
+    var mobileCta = $('#mobile-cta');
+    [navCta, mobileCta].forEach(function (el) {
+      if (!el) return;
+      if (state.products.length) {
+        el.removeAttribute('data-newsletter');
+        el.setAttribute('href', '#/shop');
+      } else {
+        el.setAttribute('data-newsletter', '');
+      }
+    });
+    if (navCta) navCta.innerHTML = (state.products.length ? 'Shop packs' : 'Join the list') + ICON_ARROW;
+    if (mobileCta) mobileCta.textContent = state.products.length ? 'Shop packs' : 'Join the list';
     var free = null;
     for (var i = 0; i < state.products.length; i++) {
       var p = state.products[i];
