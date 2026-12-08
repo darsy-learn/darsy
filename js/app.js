@@ -825,6 +825,12 @@
     var primary = $('#hero-primary');
     var secondary = $('#hero-secondary');
     var chip = $('#hero-price-chip');
+    var lede = $('#hero-lede');
+    if (lede) {
+      lede.innerHTML = state.products.length
+        ? 'Clear, exam-focused packs from teachers who know the syllabus — languages, maths, sciences and more. Packs from <b>E£50</b>, or monthly pack credits with <b>Darsy plans</b>.'
+        : 'Clear, exam-focused packs from teachers who know the syllabus — languages, maths, sciences and more. The first packs are <b>being written now</b> — join the list and get the launch code.';
+    }
     if (!primary) return;
     var navCta = $('#nav-cta');
     var mobileCta = $('#mobile-cta');
