@@ -14,7 +14,7 @@
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false
+        detectSessionInUrl: true
       }
     });
   }
@@ -63,9 +63,9 @@
 
     onChange: function (handler) {
       if (!client) return;
-      client.auth.onAuthStateChange(function (_event, session) {
+      client.auth.onAuthStateChange(function (event, session) {
         // Defer so the callback can safely call other Supabase methods.
-        setTimeout(function () { handler(session || null); }, 0);
+        setTimeout(function () { handler(session || null, event); }, 0);
       });
     },
 
@@ -92,6 +92,24 @@
     signOut: function () {
       if (!client) return Promise.resolve();
       return client.auth.signOut();
+    },
+
+    resetPassword: function (email) {
+      if (!client) return Promise.reject(new Error('Accounts are not configured'));
+      return client.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + window.location.pathname
+      }).then(function (res) {
+        if (res.error) fail(res.error, 'Could not send the reset email');
+        return true;
+      });
+    },
+
+    updatePassword: function (password) {
+      if (!client) return Promise.reject(new Error('Accounts are not configured'));
+      return client.auth.updateUser({ password: password }).then(function (res) {
+        if (res.error) fail(res.error, 'Could not change the password');
+        return res.data && res.data.user;
+      });
     },
 
     profile: function (userId) {

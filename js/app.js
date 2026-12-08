@@ -216,9 +216,10 @@
         '<form id="auth-form" novalidate>' +
           (signup ? '<label class="field"><span>Full name</span><input type="text" name="name" required autocomplete="name" placeholder="Mariam Hassan"></label>' : '') +
           '<label class="field"><span>Email address</span><input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label>' +
-          '<label class="field"><span>Password</span><input type="password" name="password" required minlength="6" autocomplete="' + (signup ? 'new-password' : 'current-password') + '" placeholder="At least 6 characters"></label>' +
+          '<label class="field"><span>Password</span><input type="password" name="password" required minlength="8" autocomplete="' + (signup ? 'new-password' : 'current-password') + '" placeholder="At least 8 characters"></label>' +
           '<div class="auth-error" id="auth-error" role="alert"></div>' +
           '<button class="btn btn-primary btn-block" type="submit">' + (signup ? 'Create account' : 'Sign in') + ICON_ARROW + '</button>' +
+          (signup ? '' : '<button class="auth-link" type="button" data-auth-forgot>Forgot your password?</button>') +
         '</form>' +
         '<p class="auth-fine">' + (freeGate
           ? 'No card details are needed. One account per student.'
@@ -271,6 +272,85 @@
     });
   }
 
+  function openForgot(message) {
+    openModal('' +
+      '<div class="modal-body auth-modal">' +
+        '<span class="eyebrow">Password help</span>' +
+        '<h2>Reset your password</h2>' +
+        '<p class="auth-sub">Enter the email on your Darsy account and we&rsquo;ll send a link to set a new password.</p>' +
+        (message ? '<div class="auth-message">' + esc(message) + '</div>' : '') +
+        '<form id="forgot-form" novalidate>' +
+          '<label class="field"><span>Email address</span><input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label>' +
+          '<div class="auth-error" id="forgot-error" role="alert"></div>' +
+          '<button class="btn btn-primary btn-block" type="submit">Send reset link' + ICON_ARROW + '</button>' +
+        '</form>' +
+        '<button class="auth-link" type="button" data-auth-mode="signin">Back to sign in</button>' +
+        '<p class="auth-fine">The link opens a page where you choose a new password. It expires after a short time.</p>' +
+      '</div>');
+
+    var form = $('#forgot-form');
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      var email = form.querySelector('[name=email]').value.trim();
+      var submit = form.querySelector('button[type=submit]');
+      var errEl = $('#forgot-error');
+      errEl.textContent = '';
+      submit.disabled = true;
+      submit.textContent = 'Sending…';
+      try { localStorage.setItem('darsy:recovery', String(Date.now())); } catch (e) {}
+      window.DarsyCloud.resetPassword(email).then(function () {
+        openForgot('Check your inbox — the reset link is on its way to ' + email + '.');
+      }).catch(function (err) {
+        errEl.textContent = err && err.message ? err.message : 'Could not send the reset email';
+      }).then(function () {
+        if (submit) { submit.disabled = false; submit.innerHTML = 'Send reset link' + ICON_ARROW; }
+      });
+    });
+  }
+
+  function openNewPassword() {
+    openModal('' +
+      '<div class="modal-body auth-modal">' +
+        '<span class="eyebrow">Almost there</span>' +
+        '<h2>Choose a new password</h2>' +
+        '<p class="auth-sub">Pick something only you know. At least 8 characters.</p>' +
+        '<form id="newpass-form" novalidate>' +
+          '<label class="field"><span>New password</span><input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label>' +
+          '<label class="field"><span>Confirm password</span><input type="password" name="confirm" required minlength="8" autocomplete="new-password" placeholder="Type it again"></label>' +
+          '<div class="auth-error" id="newpass-error" role="alert"></div>' +
+          '<button class="btn btn-primary btn-block" type="submit">Save new password' + ICON_ARROW + '</button>' +
+        '</form>' +
+      '</div>');
+
+    var form = $('#newpass-form');
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      var password = form.querySelector('[name=password]').value;
+      var confirm = form.querySelector('[name=confirm]').value;
+      var submit = form.querySelector('button[type=submit]');
+      var errEl = $('#newpass-error');
+      errEl.textContent = '';
+      if (password !== confirm) { errEl.textContent = 'The two passwords do not match.'; return; }
+      submit.disabled = true;
+      submit.textContent = 'Saving…';
+      window.DarsyCloud.updatePassword(password).then(function () {
+        return applySession(state.user ? { user: state.user } : null);
+      }).then(function () {
+        closeModal();
+        toast('Password updated — you&rsquo;re signed in');
+        history.replaceState(null, '', location.pathname + location.search);
+      }).catch(function (err) {
+        errEl.textContent = err && err.message ? err.message : 'Could not change the password';
+      }).then(function () {
+        if (submit) { submit.disabled = false; submit.innerHTML = 'Save new password' + ICON_ARROW; }
+      });
+    });
+  }
+
   function openAccount() {
     if (!signedIn()) { openAuth('signin', 'Sign in to sync your packs and open the Studio.'); return; }
     var p = state.profile || {};
@@ -286,6 +366,7 @@
           '<a class="btn btn-ghost btn-block" href="#/library" data-close>My library' + ICON_ARROW + '</a>' +
           (isTeacher() ? '<button class="btn btn-primary btn-block" type="button" data-open-studio>Open the Studio' + ICON_ARROW + '</button>' : '') +
           (isAdmin() ? '<button class="btn btn-ghost btn-block" type="button" data-open-studio data-studio-people>Manage people &amp; roles</button>' : '') +
+          '<button class="btn btn-ghost btn-block" type="button" data-change-password>Change password</button>' +
           '<button class="btn btn-ghost btn-block" type="button" data-sign-out>Sign out</button>' +
         '</div>' +
         (isTeacher() ? '' : '<p class="auth-fine">Teaching on Darsy? Ask the owner to promote this account to <b>Teacher</b>. Teachers can publish packs and upload files.</p>') +
@@ -618,13 +699,27 @@
 
   function initCloud() {
     if (!state.cloud) { updateAccountUI(); return; }
+    var hasRecoveryLink = /type=recovery/.test(location.hash + '&' + location.search) || /[?&]code=/.test(location.search);
+    var requestedAt = 0;
+    try { requestedAt = Number(localStorage.getItem('darsy:recovery')) || 0; } catch (e) {}
+    var recovering = hasRecoveryLink && (Date.now() - requestedAt < 60 * 60 * 1000);
+    function maybeRecover(session, event) {
+      if (!session) return;
+      if (event === 'PASSWORD_RECOVERY' || recovering) {
+        recovering = false;
+        try { localStorage.removeItem('darsy:recovery'); } catch (e) {}
+        openNewPassword();
+      }
+    }
     window.DarsyCloud.session().then(function (session) {
-      return applySession(session).then(function () { return loadCatalogue(); });
+      return applySession(session).then(function () {
+        return loadCatalogue();
+      }).then(function () { maybeRecover(session, 'INITIAL'); });
     }).then(function () {
-      window.DarsyCloud.onChange(function (session) {
+      window.DarsyCloud.onChange(function (session, event) {
         applySession(session).then(function () {
           return loadCatalogue();
-        });
+        }).then(function () { maybeRecover(session, event); });
       });
     }).catch(function (err) {
       console.warn('Darsy cloud:', err && err.message ? err.message : err);
@@ -2553,6 +2648,9 @@
 
       var authMode = t.closest('[data-auth-mode]');
       if (authMode) { openAuth(authMode.getAttribute('data-auth-mode')); return; }
+
+      if (t.closest('[data-auth-forgot]')) { openForgot(); return; }
+      if (t.closest('[data-change-password]')) { openNewPassword(); return; }
 
       if (t.closest('[data-sign-out]')) {
         closeModal();

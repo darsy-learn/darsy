@@ -405,6 +405,13 @@ h2 em, h1 em {
 .chip-b { bottom: 13%; left: 2%; animation-delay: -3.5s; }
 @keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
 
+.hero-sample-note {
+  position: absolute; left: 0; right: 0; bottom: 2px; margin: 0;
+  text-align: center; z-index: 3;
+  font-size: 10px; font-weight: 800; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--muted);
+}
+
 /* --------------------------------- marquee -------------------------------- */
 .marquee {
   border-block: 1px solid var(--line);
@@ -1780,6 +1787,13 @@ details[open] .plus::after { transform: rotate(90deg); opacity: 0; }
   background: var(--mint); color: var(--brand); font-size: 11.5px; font-weight: 700;
 }
 .auth-fine { margin-top: 14px; font-size: 10.5px; line-height: 1.55; color: var(--muted); }
+.auth-link {
+  display: block; width: 100%; margin: 12px 0 0; padding: 4px;
+  background: none; border: 0; cursor: pointer; text-align: center;
+  font: inherit; font-size: 11.5px; font-weight: 700; color: var(--brand);
+}
+.auth-link:hover { text-decoration: underline; }
+.auth-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
 
 .studio-tabs {
   display: flex; gap: 4px; margin: 14px 0 12px;

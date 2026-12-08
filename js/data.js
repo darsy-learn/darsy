@@ -132,10 +132,8 @@ window.PLUS_RULES = {
 };
 
 /* Owner test uploads that must never appear in the public shop.
-   Remove an ID here after the product is deleted in Supabase. */
-window.DARSY_HIDDEN_PRODUCT_IDS = [
-  'ce864aef-bcc0-4de3-925e-98e5b21c938f'
-];
+   Empty: the last test upload was deleted from the live project. */
+window.DARSY_HIDDEN_PRODUCT_IDS = [];
 
 /* Honest, no-fake-SKU roadmap. These are subject plans, not products for sale. */
 window.DARSY_ROADMAP = [

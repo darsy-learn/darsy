@@ -169,11 +169,14 @@ card, and a complaints route.
 
 ## 7. What is still missing in the product
 
-- `orders`, `subscriptions`, `credit_batches` are **designed but not applied**.
-- The live checkout still grants entitlements from the browser (demo only).
-- The demo insert policy on `entitlements` must be removed before real money.
+- `orders`, `subscriptions`, `credit_batches` and the fulfilment functions
+  (`0002_tiers_credits_orders.sql`) are **applied to the live project**, but no
+  webhook calls them yet.
+- The browser-side paid/demo entitlement path is **closed**: the live policy
+  only accepts `source = 'free'` for a published `price_egp = 0` pack.
+  `0003_launch_hardening.sql` records the change.
 - No receipt email, no refund flow, no failed-payment grace job.
-- The Plus page still promises “everything included” — must be rewritten to
-  credits before launch.
 - No account deletion / data export (PDPL).
 - No server-side PDF watermark yet.
+- No payment provider: an adult with a commercial register, tax card and
+  business bank account must complete Paymob KYC first.

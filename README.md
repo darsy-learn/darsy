@@ -51,17 +51,17 @@ The project is already created and configured:
 | Project | **Darsy** (`qzrtlxzhlwnaajwbdfkj`, eu-west-1, free tier) |
 | API URL | `https://qzrtlxzhlwnaajwbdfkj.supabase.co` |
 | Public key | publishable key in `js/supabase.js` |
-| Auth | email + password, **Confirm email currently OFF** for launch testing |
+| Auth | email + password, **Confirm email ON** (new accounts must confirm before signing in) |
 | Tables | `profiles`, `products`, `entitlements` |
 | Storage | private bucket **`packs`** |
 
 `js/supabase.js` holds only the publishable key — it is browser-safe. **Never put a secret/service-role key in this folder.**
 
-### First account becomes the owner
+### Owner account
 
 A trigger (`handle_new_user`) creates a `profiles` row for every sign-up. The first profile gets `admin`; everyone else starts as `student`.
 
-> The database was cleaned after end-to-end testing, so the **next real sign-up becomes the owner/admin**. Sign up with the account you want to own the shop *before* sharing the site.
+> The owner account has already been created and holds the `admin` role. New sign-ups start as students — promote teachers from **People & roles**.
 
 ### Roles
 
@@ -77,9 +77,11 @@ select public.set_user_role('<user-uuid>', 'teacher');
 
 Only admins can call `set_user_role`.
 
-### Re-enable email confirmation before public launch
+### Email confirmation and password resets
 
-Supabase Dashboard → Authentication → Providers → Email → turn **Confirm email** back on. The sign-up UI already handles the “check your email, then sign in” state.
+Supabase Dashboard → Authentication → Sign In / Providers → **Confirm email** is enabled. The sign-up UI already handles the “check your email, then sign in” state. Site URL and redirect URLs are set to `https://darsy-learn.github.io/darsy/` (plus `http://localhost:4321/**` for local testing).
+
+**Forgot password?** on the sign-in form sends a Supabase recovery email. The link returns to the site, where a “Choose a new password” card sets the new password. Signed-in users also have **Change password** in the account panel. Passwords must be at least 8 characters — set in Supabase and mirrored by the form inputs.
 
 ### Storage convention
 
@@ -98,17 +100,17 @@ Downloads call `createSignedUrl(path, 120)` — links last two minutes and are t
 
 Plans no longer grant every pack. A plan grants monthly **credits** (1, 3 or 5) and a member discount. Each claim writes an entitlement with `source = 'credit'`; bought packs use `source = 'purchase'`. Legacy `source = 'plus'` rows from the old demo are deleted and never recreated.
 
-Real plans must be granted by a server-verified subscription webhook before launch. The browser-side demo path only runs when `CONFIG.allowDemoCheckout` is true.
+**The browser may only claim free packs.** The live `entitlements` insert policy accepts a row only when the signed-in user matches, `source = 'free'`, and the product is published with `price_egp = 0`. Paid packs, credits and plan subscriptions are written by SECURITY DEFINER functions called from the payment webhook with the service role — never from the browser. `supabase/migrations/0003_launch_hardening.sql` records the policy change that is live today.
 
 ---
 
 ## Test the owner and teacher flow
 
-1. Open the site and click the account icon → **Create account**. The first account becomes **owner/admin**.
+1. Open the site and click the account icon. The owner account already exists; sign in with it (or create a new account, which starts as a student).
 2. Footer → **Studio**. Publish a pack, attach a PDF (or ZIP), tick **Published**.
 3. Sign out. Create a second account (student). It appears in **Studio → People & roles** for the admin; promote it to **Teacher**.
 4. Sign in as the teacher. The Studio now lets that account publish and delete its own packs. It cannot see the People panel or other teachers' drafts.
-5. Sign in as a student. Open a pack → **Buy now**. Checkout is not connected to a payment provider yet, so no card is charged; it writes a test entitlement row and the pack appears in **Library**.
+5. Sign in as a student. A **free sample** (price E£0) adds straight to the library with no card and no credit. Paid packs show “checkout opens at launch” until Paymob is connected.
 6. Download it: the app requests a signed storage URL, and the file opens. A different student account gets “Object not found” for the same file.
 7. Try the quiz on the home page; your best score is saved per browser.
 
@@ -279,7 +281,7 @@ All serve this folder with no build configuration. Add the deployed origin to Su
 
 Students expect Visa, Mastercard, **Meeza**, **InstaPay** and sometimes Vodafone Cash. **Paymob** is the practical primary choice for an Egyptian business; **Fawry** is a useful fallback. Stripe can work for some entities but is not the default assumption for local Meeza/InstaPay acceptance.
 
-> **Do not build a card form in this site.** Card details must be entered on Paymob's hosted checkout. Settlement goes to the business bank account registered with Paymob — not to a personal Telda wallet. Full architecture, Telda/PayPal limits, the 3-tier credit rules and the Egyptian legal checklist are in [`docs/payments-and-legal.md`](docs/payments-and-legal.md). The proposed database migration is in `supabase/migrations/0002_tiers_credits_orders.sql` (not applied yet).
+> **Do not build a card form in this site.** Card details must be entered on Paymob's hosted checkout. Settlement goes to the business bank account registered with Paymob — not to a personal Telda wallet. Full architecture, Telda/PayPal limits, the 3-tier credit rules and the Egyptian legal checklist are in [`docs/payments-and-legal.md`](docs/payments-and-legal.md). The schema migrations are in `supabase/migrations/`; `0002_tiers_credits_orders.sql` and `0003_launch_hardening.sql` are applied to the live project.
 
 Integration shape:
 
@@ -309,9 +311,12 @@ The player in `js/app.js` is a placeholder; swap the `player-screen` block for t
 
 ## Before you take money — checklist
 
-- [ ] Re-enable **Confirm email** in Supabase Auth
-- [ ] Sign up the owner account **first** (it becomes admin), then lock down sign-ups if needed
-- [ ] Add the production domain to Supabase Auth URL configuration
+- [x] Re-enable **Confirm email** in Supabase Auth
+- [x] Sign up the owner account **first** (it becomes admin), then lock down sign-ups if needed
+- [x] Add the production domain to Supabase Auth URL configuration
+- [x] Remove the browser-side paid/credit entitlement path (free packs only)
+- [x] Delete the owner test pack and its stored PDF
+- [x] Password reset and change-password flows
 - [ ] Real PDFs uploaded to the private `packs` bucket (not in this folder)
 - [ ] Public catalogue contains only real, finished packs
 - [ ] Promote the real teacher accounts from **People & roles**
