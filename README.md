@@ -153,6 +153,18 @@ Press **Publish pack**. The product row is written to Supabase, the file is uplo
 
 Teachers can only see and delete their own packs. Admins see every pack.
 
+### Build the PDF in Darsy
+
+If you don't have a PDF yet, **Studio → Build a pack in Darsy** opens the
+in-site Pack Builder (`#/builder`):
+
+- structured blocks (goals, rule, practice, answers, recap, exam tip)
+- live A4 preview while you type
+- cover themes and a teacher/pack metadata block
+- **Export PDF** through the browser print dialog, then upload the file in Studio
+
+Drafts autosave to this browser. Full notes and limits: `docs/pack-builder.md`.
+
 ### Product shape
 
 ```js

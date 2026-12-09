@@ -381,6 +381,7 @@
         '<h2 style="font-size:28px;margin:8px 0 10px">Your notes. Your students. Your name.</h2>' +
         '<p class="auth-sub">Darsy is opening to teachers across subjects. Publish a pack once, set a fair EGP price, and keep the personal-licence protection that stops files travelling around a class.</p>' +
         '<ul class="inc" style="margin:16px 0">' +
+          '<li>Build a print-ready pack inside Darsy — no design software needed</li>' +
           '<li>Upload PDFs or link a video lesson</li>' +
           '<li>Admin reviews and promotes your account to Teacher</li>' +
           '<li>See every pack you publish in one Studio</li>' +
@@ -713,11 +714,13 @@
     }
     window.DarsyCloud.session().then(function (session) {
       return applySession(session).then(function () {
+        if (state.route === 'builder') renderBuilder();
         return loadCatalogue();
       }).then(function () { maybeRecover(session, 'INITIAL'); });
     }).then(function () {
       window.DarsyCloud.onChange(function (session, event) {
         applySession(session).then(function () {
+          if (state.route === 'builder') renderBuilder();
           return loadCatalogue();
         }).then(function () { maybeRecover(session, event); });
       });
@@ -1956,6 +1959,7 @@
     var admin = isAdmin();
     var packPanel = '' +
       '<div class="studio-list" id="studio-list">' + studioPacks() + '</div>' +
+      '<button class="btn btn-ghost btn-block" type="button" data-open-builder>No PDF yet? Build a pack in Darsy' + ICON_ARROW + '</button>' +
       '<form class="studio-form" id="studio-form" novalidate>' +
         '<div class="studio-form-head"><h3>New pack</h3><span>Upload a file, set a price, publish.</span></div>' +
         '<label class="field"><span>Pack title</span><input name="title" required placeholder="e.g. Organic Chemistry: Mechanisms"></label>' +
@@ -2027,6 +2031,12 @@
         renderStudio();
         toast(state.demoMode ? 'Demo preview loaded — labelled in the shop' : 'Demo preview removed');
       });
+    });
+
+    var builderBtn = $('[data-open-builder]');
+    if (builderBtn) builderBtn.addEventListener('click', function () {
+      closeModal();
+      location.hash = '#/builder';
     });
 
     var listEl = $('#studio-list');
@@ -2247,9 +2257,495 @@
     if (top) top.textContent = quiz.score + ' correct';
   }
 
+  /* ------------------------------ pack builder ------------------------ */
+  var BUILDER_DRAFTS = 'builder-drafts-v1';
+  var BUILDER_LAST = 'builder-last';
+  var builderDoc = null;
+  var builderSaveTimer = null;
+  var BUILDER_BLOCK_LABELS = {
+    goals: 'What you’ll learn',
+    concept: 'Rule / concept',
+    practice: 'Practice questions',
+    answers: 'Answer key',
+    summary: 'Quick recap',
+    note: 'Exam tip'
+  };
+  window.addEventListener('afterprint', function () {
+    document.body.classList.remove('builder-printing');
+  });
+  window.addEventListener('beforeunload', function () {
+    if (builderDoc) builderPersist(builderDoc);
+  });
+
+  function builderUid(prefix) {
+    return (prefix || 'b') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function builderBlock(type) {
+    var b = { id: builderUid(), type: type };
+    if (type === 'goals') { b.heading = 'What you’ll learn'; b.items = []; }
+    else if (type === 'concept') { b.heading = 'The rule'; b.body = ''; b.points = []; b.example = ''; b.mistake = ''; }
+    else if (type === 'practice') { b.heading = 'Practice'; b.items = []; }
+    else if (type === 'answers') { b.heading = 'Answer key'; b.items = []; }
+    else if (type === 'summary') { b.heading = 'Quick recap'; b.items = []; }
+    else { b.heading = 'Exam tip'; b.body = ''; }
+    return b;
+  }
+
+  function builderBlank() {
+    return {
+      id: builderUid('d'),
+      updatedAt: Date.now(),
+      settings: {
+        title: 'Untitled pack',
+        subtitle: 'Clear notes, one idea at a time.',
+        subject: 'German',
+        board: 'IGCSE · Edexcel',
+        level: 'A1–B1',
+        teacher: (state.profile && state.profile.full_name) || accountName() || '',
+        price: 59,
+        theme: 'forest'
+      },
+      blocks: [
+        builderBlock('goals'),
+        builderBlock('concept'),
+        builderBlock('practice'),
+        builderBlock('answers')
+      ]
+    };
+  }
+
+  function builderDrafts() {
+    var list = store.get(BUILDER_DRAFTS, []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  function builderPersist(doc) {
+    if (!doc) return;
+    doc.updatedAt = Date.now();
+    var list = builderDrafts();
+    var found = false;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === doc.id) { list[i] = doc; found = true; break; }
+    }
+    if (!found) list.unshift(doc);
+    store.set(BUILDER_DRAFTS, list);
+    store.set(BUILDER_LAST, doc.id);
+  }
+
+  function builderEnsure() {
+    if (builderDoc) return builderDoc;
+    var list = builderDrafts();
+    var last = store.get(BUILDER_LAST, null);
+    var found = null;
+    for (var i = 0; i < list.length; i++) { if (list[i] && list[i].id === last) { found = list[i]; break; } }
+    builderDoc = found || list[0] || builderBlank();
+    if (!list.length) builderPersist(builderDoc);
+    return builderDoc;
+  }
+
+  function builderFindBlock(doc, id) {
+    for (var i = 0; i < doc.blocks.length; i++) { if (doc.blocks[i].id === id) return doc.blocks[i]; }
+    return null;
+  }
+
+  function builderLines(value) {
+    return String(value || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function builderText(value) {
+    return esc(value || '').replace(/\n/g, '<br>');
+  }
+
+  function builderDraftName(doc) {
+    return (doc.settings && doc.settings.title) || 'Untitled pack';
+  }
+
+  function builderGate(kind) {
+    if (kind === 'cloud') {
+      return '<div class="builder-card builder-gate"><h3>The builder needs accounts</h3>' +
+        '<p>Supabase is not configured in this copy, so drafts cannot be tied to a teacher yet.</p></div>';
+    }
+    if (kind === 'signin') {
+      return '<div class="builder-card builder-gate"><h3>Sign in to build</h3>' +
+        '<p>Drafts are saved to this browser and the pack is published from your teacher account.</p>' +
+        '<button class="btn btn-primary" type="button" data-account>Sign in' + ICON_ARROW + '</button></div>';
+    }
+    return '<div class="builder-card builder-gate"><h3>Teachers only</h3>' +
+      '<p>Ask the Darsy owner to promote this account to <b>Teacher</b>. Then the builder, uploads and publishing unlock together.</p>' +
+      '<button class="btn btn-primary" type="button" data-teach>Apply to teach' + ICON_ARROW + '</button></div>';
+  }
+
+  function builderToolbarHTML(doc) {
+    var options = builderDrafts().map(function (d) {
+      return '<option value="' + esc(d.id) + '"' + (d.id === doc.id ? ' selected' : '') + '>' +
+        esc(builderDraftName(d)) + '</option>';
+    }).join('');
+    return '' +
+      '<div class="builder-toolbar">' +
+        '<label class="field draft-pick"><span>Draft</span><select id="builder-draft-select">' + options + '</select></label>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-builder-new>New</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-builder-duplicate>Duplicate</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-builder-delete>Delete</button>' +
+        '<span class="builder-status" id="builder-status" role="status">Saved</span>' +
+        '<button class="btn btn-primary btn-sm" type="button" data-builder-print>Export PDF' + ICON_ARROW + '</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-open-studio>Studio</button>' +
+      '</div>';
+  }
+
+  function builderSettingsHTML(doc) {
+    var s = doc.settings;
+    var subjects = SUBJECTS.map(function (x) {
+      return '<option' + (x === s.subject ? ' selected' : '') + '>' + esc(x) + '</option>';
+    }).join('');
+    var themes = [['forest', 'Forest'], ['mint', 'Mint'], ['gold', 'Gold'], ['ink', 'Ink']].map(function (t) {
+      return '<option value="' + t[0] + '"' + (t[0] === s.theme ? ' selected' : '') + '>' + t[1] + '</option>';
+    }).join('');
+    return '' +
+      '<div class="builder-card">' +
+        '<h3>Pack settings</h3>' +
+        '<label class="field"><span>Title</span><input data-bset="title" value="' + esc(s.title) + '" placeholder="e.g. German Articles &amp; Cases"></label>' +
+        '<label class="field"><span>Subtitle</span><input data-bset="subtitle" value="' + esc(s.subtitle) + '" placeholder="One line under the title"></label>' +
+        '<div class="field-row">' +
+          '<label class="field"><span>Subject</span><select data-bset="subject">' + subjects + '</select></label>' +
+          '<label class="field"><span>Theme</span><select data-bset="theme">' + themes + '</select></label>' +
+        '</div>' +
+        '<div class="field-row">' +
+          '<label class="field"><span>Board</span><input data-bset="board" value="' + esc(s.board) + '" placeholder="IGCSE · Edexcel"></label>' +
+          '<label class="field"><span>Level</span><input data-bset="level" value="' + esc(s.level) + '" placeholder="A1–B1"></label>' +
+        '</div>' +
+        '<div class="field-row">' +
+          '<label class="field"><span>Teacher</span><input data-bset="teacher" value="' + esc(s.teacher) + '" placeholder="Your name"></label>' +
+          '<label class="field"><span>Price (EGP)</span><input data-bset="price" type="number" min="0" max="1000" step="1" value="' + esc(s.price) + '"></label>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function builderBlockFieldsHTML(b) {
+    if (b.type === 'goals' || b.type === 'practice' || b.type === 'answers' || b.type === 'summary') {
+      var label = b.type === 'practice' ? 'Questions (one per line)'
+        : b.type === 'answers' ? 'Answers (one per line)'
+        : b.type === 'summary' ? 'Recap points (one per line)'
+        : 'Goals (one per line)';
+      var rows = b.type === 'practice' || b.type === 'answers' ? 7 : 4;
+      return '<label class="field"><span>Heading</span><input data-bfield="heading" value="' + esc(b.heading) + '"></label>' +
+        '<label class="field"><span>' + label + '</span><textarea data-bfield="items" rows="' + rows + '">' + esc((b.items || []).join('\n')) + '</textarea></label>';
+    }
+    if (b.type === 'concept') {
+      return '<label class="field"><span>Heading</span><input data-bfield="heading" value="' + esc(b.heading) + '"></label>' +
+        '<label class="field"><span>Explanation</span><textarea data-bfield="body" rows="3">' + esc(b.body || '') + '</textarea></label>' +
+        '<label class="field"><span>Key points (one per line)</span><textarea data-bfield="points" rows="4">' + esc((b.points || []).join('\n')) + '</textarea></label>' +
+        '<label class="field"><span>Example</span><textarea data-bfield="example" rows="2">' + esc(b.example || '') + '</textarea></label>' +
+        '<label class="field"><span>Common mistake</span><textarea data-bfield="mistake" rows="2">' + esc(b.mistake || '') + '</textarea></label>';
+    }
+    return '<label class="field"><span>Heading</span><input data-bfield="heading" value="' + esc(b.heading) + '"></label>' +
+      '<label class="field"><span>Tip</span><textarea data-bfield="body" rows="4">' + esc(b.body || '') + '</textarea></label>';
+  }
+
+  function builderBlocksHTML(doc) {
+    var html = doc.blocks.map(function (b, i) {
+      return '' +
+        '<div class="builder-block" data-block-id="' + esc(b.id) + '">' +
+          '<div class="builder-block-head">' +
+            '<b>' + esc(BUILDER_BLOCK_LABELS[b.type] || 'Block') + '</b>' +
+            '<div class="moves">' +
+              '<button type="button" data-bmove="up" data-id="' + esc(b.id) + '" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+              '<button type="button" data-bmove="down" data-id="' + esc(b.id) + '" aria-label="Move down"' + (i === doc.blocks.length - 1 ? ' disabled' : '') + '>↓</button>' +
+              '<button type="button" data-bdup="' + esc(b.id) + '" aria-label="Duplicate block">⧉</button>' +
+              '<button type="button" data-bdel="' + esc(b.id) + '" aria-label="Delete block">✕</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="builder-block-body">' + builderBlockFieldsHTML(b) + '</div>' +
+        '</div>';
+    }).join('');
+    var addOptions = Object.keys(BUILDER_BLOCK_LABELS).map(function (type) {
+      return '<option value="' + type + '">' + esc(BUILDER_BLOCK_LABELS[type]) + '</option>';
+    }).join('');
+    return '' +
+      '<div class="builder-card">' +
+        '<h3>Content blocks</h3>' +
+        (html || '<p class="builder-empty">No blocks yet. Add the first one below.</p>') +
+        '<div class="builder-add">' +
+          '<label class="field"><span>Add a block</span><select id="builder-add-type">' + addOptions + '</select></label>' +
+          '<button class="btn btn-ghost" type="button" data-builder-add>Add</button>' +
+        '</div>' +
+        '<p class="builder-hint">Each block becomes one A4 page. Keep one idea per page; split long topics into two blocks. Drafts save to this browser automatically.</p>' +
+      '</div>';
+  }
+
+  function builderPreviewHTML(doc) {
+    var s = doc.settings || {};
+    var total = doc.blocks.length + 1;
+    var inside = doc.blocks.map(function (b) {
+      return b.heading || BUILDER_BLOCK_LABELS[b.type] || '';
+    }).filter(Boolean).slice(0, 6);
+    var pages = [];
+    pages.push('' +
+      '<article class="sheet-page sheet-cover theme-' + esc(s.theme || 'forest') + '">' +
+        '<div class="sheet-brand"><span>Darsy</span><span>' + esc(s.subject || '') + '</span></div>' +
+        '<div class="sheet-cover-main">' +
+          '<span class="sheet-kicker">' + esc(s.board || '') + '</span>' +
+          '<h2>' + esc(s.title || 'Untitled pack') + '</h2>' +
+          '<p class="sheet-sub">' + esc(s.subtitle || '') + '</p>' +
+        '</div>' +
+        '<div class="sheet-cover-meta">' +
+          '<span>' + esc(s.level || '') + '</span>' +
+          '<span>' + esc(s.teacher || 'Darsy') + '</span>' +
+          '<span>' + (Number(s.price) === 0 ? 'Free sample' : money(s.price)) + '</span>' +
+        '</div>' +
+        (inside.length ? '<p class="sheet-inside">Inside · ' + esc(inside.join(' · ')) + '</p>' : '') +
+        '<div class="sheet-foot"><span>Personal licence · do not share</span><span>Page 1 of ' + total + '</span></div>' +
+      '</article>');
+
+    doc.blocks.forEach(function (b, idx) {
+      var body = '';
+      if (b.type === 'goals') {
+        var goals = (b.items || []).filter(Boolean);
+        body = '<h3>' + esc(b.heading || 'What you’ll learn') + '</h3>' +
+          (goals.length
+            ? '<ul class="sheet-list">' + goals.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'
+            : '<p class="sheet-placeholder">Add your learning goals in the editor.</p>');
+      } else if (b.type === 'concept') {
+        var points = (b.points || []).filter(Boolean);
+        var conceptEmpty = !b.body && !points.length && !b.example && !b.mistake;
+        body = '<h3>' + esc(b.heading || 'The rule') + '</h3>' +
+          (b.body ? '<p>' + builderText(b.body) + '</p>' : '') +
+          (points.length ? '<ul class="sheet-list">' + points.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+          (b.example ? '<div class="sheet-box"><b>Example</b><p>' + builderText(b.example) + '</p></div>' : '') +
+          (b.mistake ? '<div class="sheet-box warn"><b>Common mistake</b><p>' + builderText(b.mistake) + '</p></div>' : '') +
+          (conceptEmpty ? '<p class="sheet-placeholder">Explain the rule, then add an example and the mistake students make.</p>' : '');
+      } else if (b.type === 'practice') {
+        var questions = (b.items || []).filter(Boolean);
+        body = '<h3>' + esc(b.heading || 'Practice') + '</h3>' +
+          (questions.length
+            ? '<div class="sheet-q-list">' + questions.map(function (x, i) {
+                return '<div class="sheet-q"><b>' + (i + 1) + '</b><div><span>' + esc(x) + '</span><i class="sheet-lines"></i></div></div>';
+              }).join('') + '</div>'
+            : '<p class="sheet-placeholder">Add practice questions in the editor — one per line.</p>');
+      } else if (b.type === 'answers') {
+        var answers = (b.items || []).filter(Boolean);
+        body = '<h3>' + esc(b.heading || 'Answer key') + '</h3>' +
+          (answers.length
+            ? '<div class="sheet-answers">' + answers.map(function (x, i) {
+                return '<div><b>' + (i + 1) + '</b><span>' + esc(x) + '</span></div>';
+              }).join('') + '</div>'
+            : '<p class="sheet-placeholder">Add the matching answers in the editor.</p>');
+      } else if (b.type === 'summary') {
+        var recap = (b.items || []).filter(Boolean);
+        body = '<h3>' + esc(b.heading || 'Quick recap') + '</h3>' +
+          (recap.length
+            ? '<ul class="sheet-list">' + recap.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'
+            : '<p class="sheet-placeholder">Add a short recap in the editor.</p>');
+      } else {
+        body = '<h3>' + esc(b.heading || 'Exam tip') + '</h3>' +
+          (b.body ? '<div class="sheet-box"><b>Remember</b><p>' + builderText(b.body) + '</p></div>' : '<p class="sheet-placeholder">Add the exam tip in the editor.</p>');
+      }
+      pages.push('' +
+        '<article class="sheet-page theme-' + esc(s.theme || 'forest') + '">' +
+          '<div class="sheet-brand sheet-brand-ink"><span>Darsy notes</span><span>' + esc(s.subject || '') + ' · ' + esc(s.board || '') + '</span></div>' +
+          '<div class="sheet-body">' + body + '</div>' +
+          '<div class="sheet-foot"><span>Darsy · ' + esc(s.title || 'Untitled pack') + ' · Personal use only</span><span>Page ' + (idx + 2) + ' of ' + total + '</span></div>' +
+        '</article>');
+    });
+    return pages.join('');
+  }
+
+  function builderUpdatePreview() {
+    if (!builderDoc) return;
+    var html = builderPreviewHTML(builderDoc);
+    var preview = $('#builder-preview');
+    if (preview) preview.innerHTML = html;
+    var print = $('#builder-print');
+    if (print) print.innerHTML = html;
+    builderFitPreview();
+  }
+
+  function builderFitPreview() {
+    var box = $('#builder-preview');
+    if (!box) return;
+    var pages = box.querySelectorAll('.sheet-page');
+    if (!pages.length) return;
+    var scale = (box.clientWidth - 32) / 720;
+    if (scale > 1) scale = 1;
+    if (scale < 0.4) scale = 0.4;
+    for (var i = 0; i < pages.length; i++) pages[i].style.zoom = scale;
+  }
+
+  var builderResizeTimer = null;
+  window.addEventListener('resize', function () {
+    if (state.route !== 'builder') return;
+    clearTimeout(builderResizeTimer);
+    builderResizeTimer = setTimeout(builderFitPreview, 120);
+  });
+
+  function builderScheduleSave(doc) {
+    if (builderSaveTimer) clearTimeout(builderSaveTimer);
+    var status = $('#builder-status');
+    if (status) status.textContent = 'Saving…';
+    builderSaveTimer = setTimeout(function () {
+      builderPersist(doc);
+      if (status) status.textContent = 'Saved';
+    }, 350);
+  }
+
+  function builderOpen(id) {
+    if (builderDoc) builderPersist(builderDoc);
+    var list = builderDrafts();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) { builderDoc = list[i]; break; }
+    }
+    if (!builderDoc || builderDoc.id !== id) builderDoc = builderBlank();
+    store.set(BUILDER_LAST, builderDoc.id);
+    renderBuilder();
+  }
+
+  function renderBuilder() {
+    var root = $('#builder-root');
+    if (!root) return;
+    if (!state.cloud) { root.innerHTML = builderGate('cloud'); return; }
+    if (!signedIn()) { root.innerHTML = builderGate('signin'); return; }
+    if (!isTeacher()) { root.innerHTML = builderGate('teacher'); return; }
+    var doc = builderEnsure();
+    root.innerHTML = builderToolbarHTML(doc) +
+      '<div class="builder-shell">' +
+        '<div class="builder-panel">' + builderSettingsHTML(doc) + builderBlocksHTML(doc) + '</div>' +
+        '<div class="builder-preview-wrap">' +
+          '<div class="builder-preview" id="builder-preview" aria-label="A4 preview"></div>' +
+          '<p class="builder-hint builder-preview-hint">Preview is A4. Export opens your browser’s print dialog — choose “Save as PDF”.</p>' +
+        '</div>' +
+      '</div>';
+    builderUpdatePreview();
+    builderBind();
+  }
+
+  function builderBind() {
+    var root = $('#builder-root');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+
+    root.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!builderDoc) return;
+      if (t.hasAttribute('data-bset')) {
+        var key = t.getAttribute('data-bset');
+        builderDoc.settings[key] = t.value;
+        builderUpdatePreview();
+        builderScheduleSave(builderDoc);
+        return;
+      }
+      if (t.hasAttribute('data-bfield')) {
+        var wrap = t.closest('[data-block-id]');
+        if (!wrap) return;
+        var block = builderFindBlock(builderDoc, wrap.getAttribute('data-block-id'));
+        if (!block) return;
+        var field = t.getAttribute('data-bfield');
+        if (field === 'items' || field === 'points') block[field] = builderLines(t.value);
+        else block[field] = t.value;
+        builderUpdatePreview();
+        builderScheduleSave(builderDoc);
+      }
+    });
+
+    root.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t.id === 'builder-draft-select') { builderOpen(t.value); return; }
+      if (t.hasAttribute('data-bset')) {
+        builderDoc.settings[t.getAttribute('data-bset')] = t.value;
+        builderUpdatePreview();
+        builderScheduleSave(builderDoc);
+      }
+    });
+
+    root.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.closest('[data-builder-new]')) {
+        builderPersist(builderDoc);
+        builderDoc = builderBlank();
+        builderPersist(builderDoc);
+        renderBuilder();
+        toast('New draft started');
+        return;
+      }
+      if (t.closest('[data-builder-duplicate]')) {
+        builderPersist(builderDoc);
+        var copy = JSON.parse(JSON.stringify(builderDoc));
+        copy.id = builderUid('d');
+        copy.settings.title = (copy.settings.title || 'Untitled pack') + ' copy';
+        copy.updatedAt = Date.now();
+        builderPersist(copy);
+        builderDoc = copy;
+        store.set(BUILDER_LAST, copy.id);
+        renderBuilder();
+        toast('Draft duplicated');
+        return;
+      }
+      if (t.closest('[data-builder-delete]')) {
+        if (!window.confirm('Delete this draft? This cannot be undone.')) return;
+        var id = builderDoc.id;
+        var list = builderDrafts().filter(function (d) { return d && d.id !== id; });
+        store.set(BUILDER_DRAFTS, list);
+        builderDoc = list[0] || builderBlank();
+        builderPersist(builderDoc);
+        renderBuilder();
+        toast('Draft deleted');
+        return;
+      }
+      if (t.closest('[data-builder-print]')) {
+        builderPersist(builderDoc);
+        builderUpdatePreview();
+        document.body.classList.add('builder-printing');
+        window.print();
+        return;
+      }
+      if (t.closest('[data-builder-add]')) {
+        var sel = $('#builder-add-type');
+        builderDoc.blocks.push(builderBlock(sel ? sel.value : 'concept'));
+        builderPersist(builderDoc);
+        renderBuilder();
+        return;
+      }
+      var move = t.closest('[data-bmove]');
+      if (move) {
+        var bid = move.getAttribute('data-id');
+        var idx = builderDoc.blocks.findIndex(function (b) { return b.id === bid; });
+        if (idx === -1) return;
+        var to = move.getAttribute('data-bmove') === 'up' ? idx - 1 : idx + 1;
+        if (to < 0 || to >= builderDoc.blocks.length) return;
+        var moved = builderDoc.blocks.splice(idx, 1)[0];
+        builderDoc.blocks.splice(to, 0, moved);
+        builderPersist(builderDoc);
+        renderBuilder();
+        return;
+      }
+      var dup = t.closest('[data-bdup]');
+      if (dup) {
+        var source = builderFindBlock(builderDoc, dup.getAttribute('data-bdup'));
+        if (!source) return;
+        var clone = JSON.parse(JSON.stringify(source));
+        clone.id = builderUid();
+        var at = builderDoc.blocks.indexOf(source);
+        builderDoc.blocks.splice(at + 1, 0, clone);
+        builderPersist(builderDoc);
+        renderBuilder();
+        return;
+      }
+      var del = t.closest('[data-bdel]');
+      if (del) {
+        builderDoc.blocks = builderDoc.blocks.filter(function (b) { return b.id !== del.getAttribute('data-bdel'); });
+        builderPersist(builderDoc);
+        renderBuilder();
+      }
+    });
+  }
+
   /* ------------------------------ router ------------------------------ */
   function showRoute(name) {
-    var views = { home: '#view-home', shop: '#view-shop', plus: '#view-plus', library: '#view-library', about: '#view-about' };
+    if (state.route === 'builder' && builderSaveTimer) {
+      clearTimeout(builderSaveTimer);
+      builderSaveTimer = null;
+      if (builderDoc) builderPersist(builderDoc);
+    }
+    var views = { home: '#view-home', shop: '#view-shop', plus: '#view-plus', library: '#view-library', about: '#view-about', builder: '#view-builder' };
     if (!views[name]) name = 'home';
     var changed = state.route !== name;
     state.route = name;
@@ -2263,12 +2759,14 @@
     if (name === 'shop') { renderShop(); renderDemoNotice(); }
     if (name === 'plus') renderPlus();
     if (name === 'library') renderLibrary();
+    if (name === 'builder') renderBuilder();
     var titles = {
       home: 'Darsy — exam notes & lessons for Egyptian students',
       shop: 'Shop packs · Darsy',
       plus: 'Darsy plans · monthly pack credits',
       library: 'Your library · Darsy',
-      about: 'About Darsy'
+      about: 'About Darsy',
+      builder: 'Pack Builder · Darsy'
     };
     document.title = titles[name] || 'Darsy';
   }

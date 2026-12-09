@@ -44,7 +44,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-<link rel="stylesheet" href="css/styles.css?v=2026-12-08">
+<link rel="stylesheet" href="css/styles.css?v=2026-12-09">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -558,6 +558,16 @@
   <div id="library-body"></div>
 </section>
 
+<!-- ============================== PACK BUILDER ============================== -->
+<section class="view page wrap builder-view" id="view-builder" hidden>
+  <header class="page-head builder-head">
+    <span class="eyebrow">Studio · Pack Builder</span>
+    <h1>Build a <em>pack</em>.</h1>
+    <p>Write it in blocks, watch the A4 pages build themselves, then export a print-ready PDF to upload as a pack.</p>
+  </header>
+  <div id="builder-root"></div>
+</section>
+
 <!-- ============================== ABOUT ============================== -->
 <section class="view page wrap" id="view-about" hidden>
   <header class="page-head">
@@ -658,11 +668,12 @@
 <div id="cart-root" aria-live="polite"></div>
 <div id="modal-root" aria-live="polite"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="builder-print" aria-hidden="true"></div>
 
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="js/supabase.js?v=2026-12-08"></script>
-<script defer src="js/cloud.js?v=2026-12-08"></script>
-<script defer src="js/data.js?v=2026-12-08"></script>
-<script defer src="js/app.js?v=2026-12-08"></script>
+<script defer src="js/supabase.js?v=2026-12-09"></script>
+<script defer src="js/cloud.js?v=2026-12-09"></script>
+<script defer src="js/data.js?v=2026-12-09"></script>
+<script defer src="js/app.js?v=2026-12-09"></script>
 </body>
 </html>
