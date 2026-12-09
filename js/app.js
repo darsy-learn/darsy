@@ -2265,6 +2265,7 @@
   var BUILDER_BLOCK_LABELS = {
     goals: 'What you’ll learn',
     concept: 'Rule / concept',
+    diagram: 'Diagram',
     practice: 'Practice questions',
     answers: 'Answer key',
     summary: 'Quick recap',
@@ -2285,6 +2286,15 @@
     var b = { id: builderUid(), type: type };
     if (type === 'goals') { b.heading = 'What you’ll learn'; b.items = []; }
     else if (type === 'concept') { b.heading = 'The rule'; b.body = ''; b.points = []; b.example = ''; b.mistake = ''; }
+    else if (type === 'diagram') {
+      b.heading = 'Compare';
+      b.layout = 'compare';
+      b.intro = '';
+      b.left = { title: 'Option A', items: [] };
+      b.right = { title: 'Option B', items: [] };
+      b.items = [];
+      b.centre = '';
+    }
     else if (type === 'practice') { b.heading = 'Practice'; b.items = []; }
     else if (type === 'answers') { b.heading = 'Answer key'; b.items = []; }
     else if (type === 'summary') { b.heading = 'Quick recap'; b.items = []; }
@@ -2421,6 +2431,51 @@
       '</div>';
   }
 
+  function builderDiagramFieldsHTML(b) {
+    var layout = b.layout || 'compare';
+    var shapes = [
+      ['compare', 'Compare — two columns'],
+      ['steps', 'Steps — numbered flow'],
+      ['timeline', 'Timeline'],
+      ['cycle', 'Cycle — 3 to 6 stages']
+    ].map(function (x) {
+      return '<option value="' + x[0] + '"' + (x[0] === layout ? ' selected' : '') + '>' + x[1] + '</option>';
+    }).join('');
+    var html = '' +
+      '<div class="field-row builder-field-row">' +
+        '<label class="field"><span>Shape</span><select data-bfield="layout">' + shapes + '</select></label>' +
+        '<label class="field"><span>Heading</span><input data-bfield="heading" value="' + esc(b.heading || '') + '"></label>' +
+      '</div>' +
+      '<label class="field"><span>Intro line <em class="field-hint">(optional)</em></span>' +
+        '<input data-bfield="intro" value="' + esc(b.intro || '') + '" placeholder="One line above the diagram"></label>';
+
+    if (layout === 'compare') {
+      var side = function (key, label) {
+        var part = b[key] || { title: '', items: [] };
+        return '<div class="builder-sub">' +
+          '<b class="builder-sub-title">' + label + '</b>' +
+          '<label class="field"><span>Title</span><input data-bfield="' + key + '.title" value="' + esc(part.title || '') + '"></label>' +
+          '<label class="field"><span>Points (one per line)</span><textarea data-bfield="' + key + '.items" rows="4">' + esc((part.items || []).join('\n')) + '</textarea></label>' +
+        '</div>';
+      };
+      return html + side('left', 'Left side') + side('right', 'Right side');
+    }
+    if (layout === 'steps') {
+      return html +
+        '<label class="field"><span>Steps (one per line)</span><textarea data-bfield="items" rows="6">' + esc((b.items || []).join('\n')) + '</textarea></label>' +
+        '<p class="builder-hint">Each line becomes a numbered step. Keep every step to a short phrase.</p>';
+    }
+    if (layout === 'timeline') {
+      return html +
+        '<label class="field"><span>Entries — year | event</span><textarea data-bfield="items" rows="6" placeholder="1914 | Archduke Franz Ferdinand is shot">' + esc((b.items || []).join('\n')) + '</textarea></label>' +
+        '<p class="builder-hint">One entry per line: the date, a pipe, then the event. Lines without a pipe still work.</p>';
+    }
+    return html +
+      '<label class="field"><span>Centre label <em class="field-hint">(optional)</em></span><input data-bfield="centre" value="' + esc(b.centre || '') + '" placeholder="The cycle name"></label>' +
+      '<label class="field"><span>Stages (3–6, one per line)</span><textarea data-bfield="items" rows="6">' + esc((b.items || []).join('\n')) + '</textarea></label>' +
+      '<p class="builder-hint">Three to six stages read best. Extra lines are ignored.</p>';
+  }
+
   function builderBlockFieldsHTML(b) {
     if (b.type === 'goals' || b.type === 'practice' || b.type === 'answers' || b.type === 'summary') {
       var label = b.type === 'practice' ? 'Questions (one per line)'
@@ -2438,6 +2493,7 @@
         '<label class="field"><span>Example</span><textarea data-bfield="example" rows="2">' + esc(b.example || '') + '</textarea></label>' +
         '<label class="field"><span>Common mistake</span><textarea data-bfield="mistake" rows="2">' + esc(b.mistake || '') + '</textarea></label>';
     }
+    if (b.type === 'diagram') return builderDiagramFieldsHTML(b);
     return '<label class="field"><span>Heading</span><input data-bfield="heading" value="' + esc(b.heading) + '"></label>' +
       '<label class="field"><span>Tip</span><textarea data-bfield="body" rows="4">' + esc(b.body || '') + '</textarea></label>';
   }
@@ -2470,6 +2526,77 @@
           '<button class="btn btn-ghost" type="button" data-builder-add>Add</button>' +
         '</div>' +
         '<p class="builder-hint">Each block becomes one A4 page. Keep one idea per page; split long topics into two blocks. Drafts save to this browser automatically.</p>' +
+      '</div>';
+  }
+
+  function builderPipeLine(value) {
+    var s = String(value || '');
+    var at = s.indexOf('|');
+    if (at === -1) return { label: '', text: s.trim() };
+    return { label: s.slice(0, at).trim(), text: s.slice(at + 1).trim() };
+  }
+
+  function builderDiagramBody(b) {
+    var layout = b.layout || 'compare';
+    var head = '<h3>' + esc(b.heading || 'Diagram') + '</h3>' +
+      (b.intro ? '<p class="sheet-intro">' + esc(b.intro) + '</p>' : '');
+    var items = (b.items || []).filter(Boolean);
+
+    if (layout === 'compare') {
+      var col = function (part, cls, fallback) {
+        var p = part || { title: '', items: [] };
+        var pts = (p.items || []).filter(Boolean);
+        return '<div class="cmp-col' + cls + '">' +
+          '<h4>' + esc(p.title || fallback) + '</h4>' +
+          (pts.length
+            ? '<ul>' + pts.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'
+            : '<p class="sheet-placeholder">Add points in the editor.</p>') +
+        '</div>';
+      };
+      return head +
+        '<div class="sheet-compare">' +
+          col(b.left, '', 'Option A') +
+          '<div class="cmp-vs"><span>vs</span></div>' +
+          col(b.right, ' alt', 'Option B') +
+        '</div>';
+    }
+    if (layout === 'steps') {
+      return head + (items.length
+        ? '<div class="sheet-steps">' + items.map(function (x, i) {
+            return '<div class="sheet-step"><b>' + (i + 1) + '</b><p>' + esc(x) + '</p></div>';
+          }).join('') + '</div>'
+        : '<p class="sheet-placeholder">Add your steps in the editor — one per line.</p>');
+    }
+    if (layout === 'timeline') {
+      var entries = items.map(builderPipeLine).filter(function (e) { return e.label || e.text; });
+      var dated = entries.some(function (e) { return e.label; });
+      return head + (entries.length
+        ? '<div class="sheet-timeline' + (dated ? '' : ' tl-plain') + '">' + entries.map(function (e) {
+            return '<div class="tl-item">' +
+              (dated ? '<b>' + esc(e.label) + '</b>' : '') +
+              '<div><p>' + esc(e.text || '') + '</p></div>' +
+            '</div>';
+          }).join('') + '</div>'
+        : '<p class="sheet-placeholder">Add dated events in the editor, one per line.</p>');
+    }
+    var stages = items.slice(0, 6);
+    if (stages.length < 3) {
+      return head + '<p class="sheet-placeholder">Add at least three stages to draw the cycle.</p>';
+    }
+    var n = stages.length;
+    return head +
+      '<div class="sheet-cycle">' +
+        stages.map(function (x, i) {
+          var a = -90 + (360 / n) * i;
+          return '<div class="cycle-node" style="--a:' + a.toFixed(1) + 'deg;--na:' + (-a).toFixed(1) + 'deg"><b>' + esc(x) + '</b></div>';
+        }).join('') +
+        stages.map(function (x, i) {
+          var a = -90 + (360 / n) * (i + 0.5);
+          return '<span class="cycle-arrow" aria-hidden="true" style="--a:' + a.toFixed(1) + 'deg;--na:' + (-a).toFixed(1) + 'deg;--aa:' + (90 + a).toFixed(1) + 'deg">' +
+            '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>' +
+          '</span>';
+        }).join('') +
+        (b.centre ? '<div class="cycle-centre">' + esc(b.centre) + '</div>' : '') +
       '</div>';
   }
 
@@ -2514,6 +2641,8 @@
           (b.example ? '<div class="sheet-box"><b>Example</b><p>' + builderText(b.example) + '</p></div>' : '') +
           (b.mistake ? '<div class="sheet-box warn"><b>Common mistake</b><p>' + builderText(b.mistake) + '</p></div>' : '') +
           (conceptEmpty ? '<p class="sheet-placeholder">Explain the rule, then add an example and the mistake students make.</p>' : '');
+      } else if (b.type === 'diagram') {
+        body = builderDiagramBody(b);
       } else if (b.type === 'practice') {
         var questions = (b.items || []).filter(Boolean);
         body = '<h3>' + esc(b.heading || 'Practice') + '</h3>' +
@@ -2543,7 +2672,7 @@
       pages.push('' +
         '<article class="sheet-page theme-' + esc(s.theme || 'forest') + '">' +
           '<div class="sheet-brand sheet-brand-ink"><span>Darsy notes</span><span>' + esc(s.subject || '') + ' · ' + esc(s.board || '') + '</span></div>' +
-          '<div class="sheet-body">' + body + '</div>' +
+          '<div class="sheet-body' + (b.type === 'diagram' ? ' sheet-body-diagram' : '') + '">' + body + '</div>' +
           '<div class="sheet-foot"><span>Darsy · ' + esc(s.title || 'Untitled pack') + ' · Personal use only</span><span>Page ' + (idx + 2) + ' of ' + total + '</span></div>' +
         '</article>');
     });
@@ -2639,8 +2768,15 @@
         var block = builderFindBlock(builderDoc, wrap.getAttribute('data-block-id'));
         if (!block) return;
         var field = t.getAttribute('data-bfield');
-        if (field === 'items' || field === 'points') block[field] = builderLines(t.value);
-        else block[field] = t.value;
+        if (field === 'items' || field === 'points') {
+          block[field] = builderLines(t.value);
+        } else if (field.indexOf('.') > -1) {
+          var bits = field.split('.');
+          var part = block[bits[0]] || (block[bits[0]] = {});
+          part[bits[1]] = bits[1] === 'items' ? builderLines(t.value) : t.value;
+        } else {
+          block[field] = t.value;
+        }
         builderUpdatePreview();
         builderScheduleSave(builderDoc);
       }
@@ -2649,6 +2785,16 @@
     root.addEventListener('change', function (e) {
       var t = e.target;
       if (t.id === 'builder-draft-select') { builderOpen(t.value); return; }
+      if (t.tagName === 'SELECT' && t.hasAttribute('data-bfield')) {
+        var wrap = t.closest('[data-block-id]');
+        var block = wrap && builderFindBlock(builderDoc, wrap.getAttribute('data-block-id'));
+        if (block) {
+          block[t.getAttribute('data-bfield')] = t.value;
+          builderPersist(builderDoc);
+          renderBuilder();
+        }
+        return;
+      }
       if (t.hasAttribute('data-bset')) {
         builderDoc.settings[t.getAttribute('data-bset')] = t.value;
         builderUpdatePreview();

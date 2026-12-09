@@ -158,7 +158,8 @@ Teachers can only see and delete their own packs. Admins see every pack.
 If you don't have a PDF yet, **Studio → Build a pack in Darsy** opens the
 in-site Pack Builder (`#/builder`):
 
-- structured blocks (goals, rule, practice, answers, recap, exam tip)
+- structured blocks (goals, rule, diagram, practice, answers, recap, exam tip)
+- diagram shapes — compare, steps, timeline, cycle — drawn to match the pack
 - live A4 preview while you type
 - cover themes and a teacher/pack metadata block
 - **Export PDF** through the browser print dialog, then upload the file in Studio

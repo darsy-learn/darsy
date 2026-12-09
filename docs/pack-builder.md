@@ -27,6 +27,7 @@ outside the builder — the builder is for the student-facing PDF.
 | --- | --- |
 | What you'll learn | 3–5 goals, one per line |
 | Rule / concept | short explanation, key points, worked example, common mistake |
+| Diagram | one of four drawn shapes — see below |
 | Practice questions | one question per line; each gets numbered writing lines |
 | Answer key | one answer per line, matched to question numbers |
 | Quick recap | 3–5 takeaways, one per line |
@@ -35,6 +36,23 @@ outside the builder — the builder is for the student-facing PDF.
 Keep one idea per page. Split a long topic into two blocks rather than shrinking
 the type. The page footer shows the pack title, “Personal use only” and the page
 number automatically.
+
+### Diagram block
+
+The diagram block draws the shape for you; you only type text, so it always
+matches the pack style.
+
+| Shape | Use it for | Input |
+| --- | --- | --- |
+| Compare | two ideas side by side (e.g. nominative vs accusative) | title + points for each side |
+| Steps | a process in order | one step per line, numbered automatically |
+| Timeline | dates and events | one entry per line as `date \| event` |
+| Cycle | 3–6 repeating stages | one stage per line + optional centre label |
+
+Switching shape keeps the text you already typed; lines that don't fit the new
+shape are ignored rather than deleted. The diagram is drawn with CSS, so it stays
+sharp in print — never a screenshot. For anything more custom than these four
+shapes, build it in Canva and add it later as an image block.
 
 ## Drafts
 
@@ -59,6 +77,10 @@ number automatically.
   blocks: [
     { id: 'b…', type: 'goals',    heading, items: [] },
     { id: 'b…', type: 'concept',  heading, body, points: [], example, mistake },
+    { id: 'b…', type: 'diagram',  heading, intro,
+      layout,                   // compare | steps | timeline | cycle
+      left: { title, items: [] }, right: { title, items: [] },  // compare only
+      items: [], centre },      // steps / timeline / cycle
     { id: 'b…', type: 'practice', heading, items: [] },
     { id: 'b…', type: 'answers',  heading, items: [] },
     { id: 'b…', type: 'summary',  heading, items: [] },
